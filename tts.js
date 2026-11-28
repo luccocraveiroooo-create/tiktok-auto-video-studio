@@ -708,9 +708,50 @@
     };
   }
 
+  function detectVoiceByScriptGender(script) {
+    const text = ' ' + String(script || '').toLowerCase() + ' ';
+    const intro = ' ' + text.trim().split(/\s+/).slice(0, 32).join(' ') + ' ';
+
+    const femalePatterns = [
+      /\buma\s+(mulher|jovem|menina|garota|mãe|mae|senhora|comissária|comissaria|enfermeira|médica|medica|professora|atriz|cantora|rainha|princesa|esposa|noiva|avó|avo|estudante|funcionária|funcionaria|passageira|filha|irmã|irma|amiga|vizinha|estranha)\b/g,
+      /\b(ela|dela|nela|sozinha|grávida|gravida|casada|apaixonada|assustada|chocada|traída|traida|desesperada|emocionada)\b/g,
+      /\b(meu\s+marido|meu\s+namorado|meu\s+ex|sou\s+mulher|fui\s+traída|fiquei\s+chocada|acordei\s+assustada|eu\s+estava\s+sozinha)\b/g
+    ];
+
+    const malePatterns = [
+      /\bum\s+(homem|cara|jovem|menino|garoto|pai|senhor|prisioneiro|matemático|matematico|engenheiro|médico|medico|policial|soldado|ladrão|ladrao|motorista|piloto|milionário|milionario|pescador|marido|estudante|funcionário|funcionario|passageiro|filho|irmão|irmao|amigo|vizinho|estranho|rapaz|refugiado|programador|trabalhador)\b/g,
+      /\b(ele|dele|nele|sozinho|casado|apaixonado|assustado|chocado|traído|traido|desesperado|emocionado)\b/g,
+      /\b(minha\s+esposa|minha\s+namorada|minha\s+ex|sou\s+homem|fui\s+traído|fiquei\s+chocado|acordei\s+assustado|eu\s+estava\s+sozinho)\b/g
+    ];
+
+    const countMatches = (str, patterns) => {
+      let total = 0;
+      for (const rx of patterns) {
+        const m = str.match(rx);
+        if (m) total += m.length;
+      }
+      return total;
+    };
+
+    // Peso dobrado para a introdução (onde o protagonista/narrador é apresentado)
+    const femaleScore = countMatches(intro, femalePatterns) * 2.2 + countMatches(text, femalePatterns);
+    const maleScore = countMatches(intro, malePatterns) * 2.2 + countMatches(text, malePatterns);
+
+    if (femaleScore > maleScore && femaleScore >= 1) {
+      return { voice: 'pt-BR-FranciscaNeural', gender: 'feminina', label: '👩 Francisca Neural (Auto)' };
+    }
+    return { voice: 'pt-BR-AntonioNeural', gender: 'masculina', label: '👨 Antonio Neural (Auto)' };
+  }
+
   async function synthesizeNeuralFree(script, prefs, onStatus) {
-    const voice = prefs.neuralVoice || 'pt-BR-AntonioNeural';
-    const speed = Math.max(0.75, Math.min(1.5, Number(prefs.speechSpeed) || 1.1));
+    let voice = prefs.neuralVoice || 'auto';
+    let voiceLabel = voice;
+    if (voice === 'auto') {
+      const detected = detectVoiceByScriptGender(script);
+      voice = detected.voice;
+      voiceLabel = detected.label;
+    }
+    const speed = Math.max(0.75, Math.min(1.5, Number(prefs.speechSpeed) || 1.25));
     const pitch = Number(prefs.neuralPitch) || 0;
 
     const parts = splitTextForAPI(script, 1800);
@@ -720,7 +761,7 @@
     const gapSec = 0.08;
 
     for (let i = 0; i < parts.length; i++) {
-      if (onStatus) onStatus(`Gerando Voz Neural Realista (${i + 1}/${parts.length})...`);
+      if (onStatus) onStatus(`Gerando ${voiceLabel} (${i + 1}/${parts.length})...`);
       const chunkRes = await requestNeuralChunk(parts[i], voice, speed, pitch);
       buffers.push(chunkRes.audioBuffer);
 
@@ -752,6 +793,8 @@
     return {
       mode: 'audio-buffer',
       provider: 'neural-free',
+      voiceUsed: voice,
+      voiceLabel,
       audioBuffer,
       playbackRate: 1.0,
       speechDuration,
@@ -760,9 +803,16 @@
     };
   }
 
-  async function testNeuralVoice(voice, speed = 1.05, pitch = 0) {
-    const sampleText = 'Olá! Essa é a minha voz neural em português do Brasil, pronta para os seus vídeos no TikTok.';
-    const { audioBuffer } = await requestNeuralChunk(sampleText, voice, speed, pitch);
+  async function testNeuralVoice(voice, speed = 1.25, pitch = 0, sampleScript = '') {
+    let targetVoice = voice;
+    if (voice === 'auto') {
+      targetVoice = detectVoiceByScriptGender(sampleScript).voice;
+    }
+    const sampleText =
+      targetVoice === 'pt-BR-FranciscaNeural'
+        ? 'Olá! Essa é a voz feminina neural automática, usada sempre que a história for sobre ou narrada por uma mulher.'
+        : 'Olá! Essa é a voz masculina neural automática, usada sempre que a história for sobre ou narrada por um homem.';
+    const { audioBuffer } = await requestNeuralChunk(sampleText, targetVoice, speed, pitch);
     const ctx = getAudioContext();
     if (ctx.state === 'suspended') await ctx.resume();
     const src = ctx.createBufferSource();
@@ -807,6 +857,7 @@
     estimateWebSpeechDuration,
     prepareWebSpeechTrack,
     fetchElevenLabsVoices,
+    detectVoiceByScriptGender,
     testNeuralVoice,
     prepareNarration,
     playWebSpeechSynced

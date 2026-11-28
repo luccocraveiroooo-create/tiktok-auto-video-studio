@@ -315,7 +315,7 @@
 
     // Voz / TTS
     ttsProvider: 'neural-free', // neural-free | webspeech | elevenlabs | openai | google | audio-file
-    neuralVoice: 'pt-BR-AntonioNeural',
+    neuralVoice: 'auto',        // 'auto' detecta mulher->Francisca / homem->Antonio automaticamente
     neuralPitch: 0,
     speechSpeed: 1.25,
     webSpeechVoiceURI: '',
@@ -373,6 +373,12 @@
         merged.overlayOpacity = 0.28;
         merged.kenBurnsStrength = 0.08;
         localStorage.setItem('tiktok_studio_gaming_v3', '1');
+        savePrefs(merged);
+      }
+      // Ativa seleção automática de voz (mulher->feminina / homem->masculina)
+      if (!localStorage.getItem('tiktok_studio_autovoice_v4')) {
+        merged.neuralVoice = 'auto';
+        localStorage.setItem('tiktok_studio_autovoice_v4', '1');
         savePrefs(merged);
       }
       return merged;

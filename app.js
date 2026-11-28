@@ -270,7 +270,7 @@
     ttsProviderSelect.value = prefs.ttsProvider;
     updateProviderVisibility();
 
-    neuralVoiceSelect.value = prefs.neuralVoice || 'pt-BR-AntonioNeural';
+    neuralVoiceSelect.value = prefs.neuralVoice || 'auto';
     const pitchNum = Number(prefs.neuralPitch) || 0;
     neuralPitchRange.value = pitchNum;
     neuralPitchVal.textContent = `${pitchNum >= 0 ? '+' : ''}${pitchNum} Hz`;
@@ -741,8 +741,9 @@
         lastExportFilename = filename;
         completed++;
 
+        const voiceNote = track.voiceLabel ? ` • ${track.voiceLabel}` : '';
         logEls[i].className = 'batch-log-item done';
-        logEls[i].textContent = `✅ Vídeo ${numStr}/${totalCount} baixado — ${filename} (${formatTime(result.duration)} • trilha: ${videoMusicTrack} • ${formatBytes(result.blob.size)})`;
+        logEls[i].textContent = `✅ Vídeo ${numStr}/${totalCount} baixado — ${filename} (${formatTime(result.duration)}${voiceNote} • trilha: ${videoMusicTrack} • ${formatBytes(result.blob.size)})`;
 
         // Pausa breve entre downloads para o navegador registrar cada arquivo corretamente
         await new Promise((r) => setTimeout(r, 900));
@@ -1416,7 +1417,8 @@
       activeTestSource = await StudioTTS.testNeuralVoice(
         neuralVoiceSelect.value,
         prefs.speechSpeed,
-        prefs.neuralPitch
+        prefs.neuralPitch,
+        scriptInput.value
       );
       showToast('Reproduzindo amostra da voz neural!');
     } catch (err) {
