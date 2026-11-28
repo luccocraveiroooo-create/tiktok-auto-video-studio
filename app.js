@@ -63,6 +63,10 @@
   const logoOpacityVal = $('logo-opacity-val');
 
   const ttsProviderSelect = $('tts-provider-select');
+  const neuralVoiceSelect = $('neural-voice-select');
+  const neuralPitchRange = $('neural-pitch-range');
+  const neuralPitchVal = $('neural-pitch-val');
+  const testNeuralVoiceBtn = $('test-neural-voice-btn');
   const webSpeechVoiceSelect = $('webspeech-voice-select');
   const elevenKeyInput = $('eleven-key-input');
   const elevenVoiceInput = $('eleven-voice-input');
@@ -195,6 +199,11 @@
     ttsProviderSelect.value = prefs.ttsProvider;
     updateProviderVisibility();
 
+    neuralVoiceSelect.value = prefs.neuralVoice || 'pt-BR-AntonioNeural';
+    const pitchNum = Number(prefs.neuralPitch) || 0;
+    neuralPitchRange.value = pitchNum;
+    neuralPitchVal.textContent = `${pitchNum >= 0 ? '+' : ''}${pitchNum} Hz`;
+
     elevenKeyInput.value = prefs.elevenApiKey || '';
     elevenVoiceInput.value = prefs.elevenVoiceId || 'pNInz6obpgDQGcFmaJgB';
     elevenModelSelect.value = prefs.elevenModelId || 'eleven_multilingual_v2';
@@ -237,13 +246,14 @@
 
   function updateProviderVisibility() {
     const p = prefs.ttsProvider;
-    ['webspeech', 'elevenlabs', 'openai', 'google', 'audio-file'].forEach((id) => {
+    ['neural-free', 'webspeech', 'elevenlabs', 'openai', 'google', 'audio-file'].forEach((id) => {
       const box = $('provider-' + id);
       if (box) box.classList.toggle('active', id === p);
     });
 
     const labels = {
-      webspeech: '🆓 Voz do Navegador (pt-BR)',
+      'neural-free': '✨ Voz Neural Realista (pt-BR HD)',
+      webspeech: '💻 Voz Local do Navegador',
       elevenlabs: '⚡ ElevenLabs API',
       openai: '🤖 OpenAI TTS',
       google: '☁️ Google Cloud TTS',
@@ -799,6 +809,41 @@
     prefs.ttsProvider = ttsProviderSelect.value;
     updateProviderVisibility();
     StudioDB.savePrefs(prefs);
+  });
+
+  neuralVoiceSelect.addEventListener('change', () => {
+    prefs.neuralVoice = neuralVoiceSelect.value;
+    StudioDB.savePrefs(prefs);
+  });
+
+  neuralPitchRange.addEventListener('input', () => {
+    const p = Number(neuralPitchRange.value) || 0;
+    prefs.neuralPitch = p;
+    neuralPitchVal.textContent = `${p >= 0 ? '+' : ''}${p} Hz`;
+    StudioDB.savePrefs(prefs);
+  });
+
+  let activeTestSource = null;
+  testNeuralVoiceBtn.addEventListener('click', async () => {
+    if (activeTestSource) {
+      try { activeTestSource.stop(); } catch {}
+      activeTestSource = null;
+    }
+    testNeuralVoiceBtn.disabled = true;
+    testNeuralVoiceBtn.textContent = 'Gerando...';
+    try {
+      activeTestSource = await StudioTTS.testNeuralVoice(
+        neuralVoiceSelect.value,
+        prefs.speechSpeed,
+        prefs.neuralPitch
+      );
+      showToast('Reproduzindo amostra da voz neural!');
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      testNeuralVoiceBtn.disabled = false;
+      testNeuralVoiceBtn.textContent = '🔊 Testar Voz';
+    }
   });
 
   webSpeechVoiceSelect.addEventListener('change', () => {

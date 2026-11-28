@@ -597,6 +597,181 @@
     };
   }
 
+  // ==================== VOZ NEURAL REALISTA GRATUITA (EDGE TTS VIA /api/tts) ====================
+  function buildTimelineFromWordBoundaries(rawBoundaries, speechDurationSec, wordsPerChunk = 3) {
+    if (!Array.isArray(rawBoundaries) || rawBoundaries.length === 0) return null;
+
+    const valid = rawBoundaries
+      .map((wb) => ({
+        text: String(wb.text || wb.part || '').trim(),
+        offset: Number(wb.offset ?? wb.start ?? 0),
+        duration: Number(wb.duration ?? 0)
+      }))
+      .filter((w) => w.text.length > 0 && Number.isFinite(w.offset));
+
+    if (valid.length === 0) return null;
+
+    // Detecta automaticamente unidade (ticks 100ns vs ms vs segundos)
+    const maxRaw = Math.max(...valid.map((w) => w.offset + w.duration));
+    let divisor = 1;
+    if (maxRaw > speechDurationSec * 100000) divisor = 1e7;
+    else if (maxRaw > speechDurationSec * 20) divisor = 1000;
+
+    const maxWords = Math.max(2, Math.min(4, parseInt(wordsPerChunk, 10) || 3));
+    const timedWords = valid.map((w, idx) => {
+      const start = Math.max(0, w.offset / divisor);
+      const dur = Math.max(0.06, w.duration / divisor);
+      return {
+        index: idx,
+        text: w.text,
+        start,
+        end: start + dur,
+        endsSentence: /[.!?…:]$/.test(w.text),
+        isParaEnd: false
+      };
+    });
+
+    // Garante continuidade suave entre palavras consecutivas
+    for (let i = 0; i < timedWords.length - 1; i++) {
+      if (timedWords[i].end > timedWords[i + 1].start) {
+        timedWords[i].end = Math.max(timedWords[i].start + 0.04, timedWords[i + 1].start);
+      }
+    }
+
+    const chunks = [];
+    let current = [];
+    for (let i = 0; i < timedWords.length; i++) {
+      const w = timedWords[i];
+      current.push(w);
+      const reachedMax = current.length >= maxWords;
+      const naturalBreak = w.endsSentence && current.length >= 1;
+      const isLast = i === timedWords.length - 1;
+      const remaining = timedWords.length - 1 - i;
+      const balanceBreak =
+        !naturalBreak &&
+        maxWords >= 3 &&
+        current.length === maxWords - 1 &&
+        remaining === 1 &&
+        !timedWords[i + 1].endsSentence;
+
+      if (reachedMax || naturalBreak || balanceBreak || isLast) {
+        chunks.push({
+          index: chunks.length,
+          start: current[0].start,
+          end: current[current.length - 1].end,
+          words: current
+        });
+        current = [];
+      }
+    }
+
+    const lastEnd = timedWords[timedWords.length - 1].end;
+    const finalSpeechDur = Math.max(speechDurationSec, lastEnd);
+
+    return {
+      words: timedWords,
+      chunks,
+      speechDuration: finalSpeechDur,
+      totalDuration: finalSpeechDur + TAIL_PAD_SEC
+    };
+  }
+
+  async function requestNeuralChunk(text, voice, speed, pitch) {
+    const res = await fetch('/api/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, voice, speed, pitch })
+    });
+
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const errJson = await res.json();
+        detail = errJson.error || '';
+      } catch {}
+      throw new Error(detail || `Erro na Voz Neural (${res.status}). Verifique se está acessando pelo site na Vercel.`);
+    }
+
+    const data = await res.json();
+    if (!data.audioBase64) {
+      throw new Error('A API de voz neural não retornou áudio.');
+    }
+
+    const binaryStr = atob(data.audioBase64);
+    const bytes = new Uint8Array(binaryStr.length);
+    for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
+
+    const audioBuffer = await decodeArrayBuffer(bytes.buffer);
+    return {
+      audioBuffer,
+      wordBoundaries: Array.isArray(data.wordBoundaries) ? data.wordBoundaries : []
+    };
+  }
+
+  async function synthesizeNeuralFree(script, prefs, onStatus) {
+    const voice = prefs.neuralVoice || 'pt-BR-AntonioNeural';
+    const speed = Math.max(0.75, Math.min(1.5, Number(prefs.speechSpeed) || 1.1));
+    const pitch = Number(prefs.neuralPitch) || 0;
+
+    const parts = splitTextForAPI(script, 1800);
+    const buffers = [];
+    const combinedBoundaries = [];
+    let timeOffsetSec = 0;
+    const gapSec = 0.08;
+
+    for (let i = 0; i < parts.length; i++) {
+      if (onStatus) onStatus(`Gerando Voz Neural Realista (${i + 1}/${parts.length})...`);
+      const chunkRes = await requestNeuralChunk(parts[i], voice, speed, pitch);
+      buffers.push(chunkRes.audioBuffer);
+
+      // Ajusta offset dos wordBoundaries para múltiplos blocos
+      if (chunkRes.wordBoundaries.length > 0) {
+        const dur = chunkRes.audioBuffer.duration;
+        const maxRaw = Math.max(...chunkRes.wordBoundaries.map((w) => Number(w.offset || 0) + Number(w.duration || 0)));
+        let divisor = 1;
+        if (maxRaw > dur * 100000) divisor = 1e7;
+        else if (maxRaw > dur * 20) divisor = 1000;
+
+        chunkRes.wordBoundaries.forEach((wb) => {
+          combinedBoundaries.push({
+            text: wb.text || wb.part || '',
+            offset: (Number(wb.offset || 0) / divisor) + timeOffsetSec,
+            duration: Number(wb.duration || 0) / divisor
+          });
+        });
+      }
+
+      timeOffsetSec += chunkRes.audioBuffer.duration + gapSec;
+    }
+
+    const audioBuffer = concatAudioBuffers(buffers, gapSec);
+    const speechDuration = audioBuffer.duration;
+    const exactTimeline = buildTimelineFromWordBoundaries(combinedBoundaries, speechDuration, prefs.wordsPerChunk);
+    const timeline = exactTimeline || buildTimeline(script, speechDuration, prefs.wordsPerChunk);
+
+    return {
+      mode: 'audio-buffer',
+      provider: 'neural-free',
+      audioBuffer,
+      playbackRate: 1.0,
+      speechDuration,
+      totalDuration: timeline.totalDuration,
+      timeline
+    };
+  }
+
+  async function testNeuralVoice(voice, speed = 1.05, pitch = 0) {
+    const sampleText = 'Olá! Essa é a minha voz neural em português do Brasil, pronta para os seus vídeos no TikTok.';
+    const { audioBuffer } = await requestNeuralChunk(sampleText, voice, speed, pitch);
+    const ctx = getAudioContext();
+    if (ctx.state === 'suspended') await ctx.resume();
+    const src = ctx.createBufferSource();
+    src.buffer = audioBuffer;
+    src.connect(ctx.destination);
+    src.start(0);
+    return src;
+  }
+
   /**
    * Roteador principal: prepara a narração + timeline sincronizada a partir do provedor selecionado.
    */
@@ -607,6 +782,8 @@
     }
 
     switch (prefs.ttsProvider) {
+      case 'neural-free':
+        return synthesizeNeuralFree(cleanScript, prefs, onStatus);
       case 'elevenlabs':
         return synthesizeElevenLabs(cleanScript, prefs, onStatus);
       case 'openai':
@@ -630,6 +807,7 @@
     estimateWebSpeechDuration,
     prepareWebSpeechTrack,
     fetchElevenLabsVoices,
+    testNeuralVoice,
     prepareNarration,
     playWebSpeechSynced
   };

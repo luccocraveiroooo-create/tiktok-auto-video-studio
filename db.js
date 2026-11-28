@@ -279,7 +279,9 @@
     logoOpacity: 90,            // 10 a 100
 
     // Voz / TTS
-    ttsProvider: 'webspeech',   // webspeech | elevenlabs | openai | google | audio-file
+    ttsProvider: 'neural-free', // neural-free | webspeech | elevenlabs | openai | google | audio-file
+    neuralVoice: 'pt-BR-AntonioNeural',
+    neuralPitch: 0,
     speechSpeed: 1.1,
     webSpeechVoiceURI: '',
     elevenApiKey: '',
@@ -308,7 +310,18 @@
     try {
       const raw = localStorage.getItem(PREFS_KEY);
       if (!raw) return { ...DEFAULT_PREFS };
-      return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+      const merged = { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+      // Se estiver online (Vercel) e ainda estava na voz antiga do navegador, promove para Voz Neural Realista
+      if (
+        location.protocol === 'https:' &&
+        !localStorage.getItem('tiktok_studio_neural_migrated_v1') &&
+        merged.ttsProvider === 'webspeech'
+      ) {
+        merged.ttsProvider = 'neural-free';
+        localStorage.setItem('tiktok_studio_neural_migrated_v1', '1');
+        savePrefs(merged);
+      }
+      return merged;
     } catch {
       return { ...DEFAULT_PREFS };
     }

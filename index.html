@@ -181,16 +181,51 @@
             <div class="field">
               <label for="tts-provider-select">Motor de Voz</label>
               <select id="tts-provider-select">
-                <option value="webspeech">🆓 Voz do Navegador (pt-BR Gratuito Imediato)</option>
+                <option value="neural-free">✨ Voz Neural Realista (Gratuita — pt-BR HD)</option>
                 <option value="elevenlabs">⚡ ElevenLabs API (Ultra-Realista)</option>
                 <option value="openai">🤖 OpenAI TTS API (tts-1 / tts-1-hd)</option>
                 <option value="google">☁️ Google Cloud TTS (Neural2 pt-BR)</option>
                 <option value="audio-file">🎵 Subir Áudio Pronto (.mp3 / .wav)</option>
+                <option value="webspeech">💻 Voz Local do Navegador (Fallback Offline)</option>
               </select>
             </div>
 
+            <!-- Voz Neural Realista Gratuita (Vercel /api/tts) -->
+            <div class="provider-box active" id="provider-neural-free">
+              <div class="field">
+                <div class="field-row">
+                  <label for="neural-voice-select">Escolha a Voz Neural (pt-BR)</label>
+                  <button class="btn btn-sm" id="test-neural-voice-btn" type="button">🔊 Testar Voz</button>
+                </div>
+                <select id="neural-voice-select">
+                  <option value="pt-BR-AntonioNeural">👨 Antonio Neural (Masculina grave — estilo TikTok viral)</option>
+                  <option value="pt-BR-FranciscaNeural">👩 Francisca Neural (Feminina super natural — mais usada)</option>
+                  <option value="pt-BR-ThalitaMultilingualNeural">👩 Thalita Multilingual (Feminina moderna e fluente)</option>
+                  <option value="pt-BR-FabioNeural">👨 Fábio Neural (Masculina narrativa forte)</option>
+                  <option value="pt-BR-GiovannaNeural">👩 Giovanna Neural (Feminina jovem e expressiva)</option>
+                  <option value="pt-BR-HumbertoNeural">👨 Humberto Neural (Masculina séria e envolvente)</option>
+                  <option value="pt-BR-BrendaNeural">👩 Brenda Neural (Feminina clara e leve)</option>
+                  <option value="pt-BR-DonatoNeural">👨 Donato Neural (Masculina dinâmica)</option>
+                  <option value="pt-BR-LeticiaNeural">👩 Letícia Neural (Feminina suave)</option>
+                  <option value="pt-BR-JulioNeural">👨 Júlio Neural (Masculina marcante)</option>
+                  <option value="pt-BR-ManuelaNeural">👩 Manuela Neural (Feminina elegante)</option>
+                  <option value="pt-BR-ValerioNeural">👨 Valério Neural (Masculina calma)</option>
+                </select>
+              </div>
+              <div class="field">
+                <div class="field-row">
+                  <label for="neural-pitch-range">Tom da Voz (Grave ↔ Agudo)</label>
+                  <span class="val-pill" id="neural-pitch-val">0 Hz</span>
+                </div>
+                <input type="range" id="neural-pitch-range" min="-15" max="15" step="1" value="0" />
+              </div>
+              <p class="card-sub" style="color:#4ade80;">
+                ✓ Voz humana neural em MP3 HD, 100% gratuita, sem chave de API e já sai embutida no vídeo baixado!
+              </p>
+            </div>
+
             <!-- Web Speech Options -->
-            <div class="provider-box active" id="provider-webspeech">
+            <div class="provider-box" id="provider-webspeech">
               <div class="field">
                 <label for="webspeech-voice-select">Voz pt-BR instalada</label>
                 <select id="webspeech-voice-select">
