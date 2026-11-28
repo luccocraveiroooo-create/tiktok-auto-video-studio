@@ -1,0 +1,1099 @@
+/**
+ * TikTok Auto-Video Studio — Main UI & Playback Controller
+ */
+(function () {
+  const { StudioDB, StudioTTS, StudioRenderer } = window;
+
+  let prefs = StudioDB.loadPrefs();
+  let backgrounds = [];
+  let logoRecord = null;
+  let uploadedAudioFile = null;
+
+  // Estado do projeto montado atual
+  let loadedAssets = null;
+  let currentTrack = null;
+  let previewTime = 0;
+  let isPlaying = false;
+  let isExporting = false;
+  let exportAbortCtrl = null;
+  let lastExportUrl = null;
+  let lastExportFilename = '';
+
+  // Controles de reprodução do preview
+  let previewRafId = null;
+  let previewAudioSource = null;
+  let previewAudioStartCtx = 0;
+  let previewAudioOffset = 0;
+  let previewWebSpeechCtrl = null;
+  let previewForcedWordIdx = null;
+  let previewStartPerf = 0;
+
+  // DOM References
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('studio-canvas');
+  const ctx = canvas.getContext('2d');
+
+  const storageStatusText = $('storage-status-text');
+  const bgCountBadge = $('bg-count-badge');
+  const bgDropzone = $('bg-dropzone');
+  const bgFileInput = $('bg-file-input');
+  const bgGallery = $('bg-gallery');
+  const genSamplesBtn = $('gen-samples-btn');
+  const clearBgBtn = $('clear-bg-btn');
+
+  const bgModeSelect = $('bg-mode-select');
+  const bgIntervalField = $('bg-interval-field');
+  const bgIntervalRange = $('bg-interval-range');
+  const bgIntervalVal = $('bg-interval-val');
+  const kenBurnsRange = $('kenburns-range');
+  const kenBurnsVal = $('kenburns-val');
+  const overlayRange = $('overlay-range');
+  const overlayVal = $('overlay-val');
+
+  const logoPreviewImg = $('logo-preview-img');
+  const logoPreviewName = $('logo-preview-name');
+  const logoPreviewDims = $('logo-preview-dims');
+  const uploadLogoBtn = $('upload-logo-btn');
+  const logoFileInput = $('logo-file-input');
+  const removeLogoBtn = $('remove-logo-btn');
+  const logoPosGrid = $('logo-pos-grid');
+  const logoSizeRange = $('logo-size-range');
+  const logoSizeVal = $('logo-size-val');
+  const logoOpacityRange = $('logo-opacity-range');
+  const logoOpacityVal = $('logo-opacity-val');
+
+  const ttsProviderSelect = $('tts-provider-select');
+  const webSpeechVoiceSelect = $('webspeech-voice-select');
+  const elevenKeyInput = $('eleven-key-input');
+  const elevenVoiceInput = $('eleven-voice-input');
+  const elevenVoiceSelect = $('eleven-voice-select');
+  const elevenModelSelect = $('eleven-model-select');
+  const loadElevenVoicesBtn = $('load-eleven-voices-btn');
+  const openaiKeyInput = $('openai-key-input');
+  const openaiVoiceSelect = $('openai-voice-select');
+  const openaiModelSelect = $('openai-model-select');
+  const googleKeyInput = $('google-key-input');
+  const googleVoiceSelect = $('google-voice-select');
+  const uploadAudioBtn = $('upload-audio-btn');
+  const audioFileInput = $('audio-file-input');
+  const uploadedAudioName = $('uploaded-audio-name');
+
+  const speedRange = $('speed-range');
+  const speedVal = $('speed-val');
+  const speedPresets = $('speed-presets');
+  const chunkPresets = $('chunk-presets');
+  const highlightSwatches = $('highlight-swatches');
+  const highlightColorPicker = $('highlight-color-picker');
+  const subSizeRange = $('sub-size-range');
+  const subSizeVal = $('sub-size-val');
+  const subPosRange = $('sub-pos-range');
+  const subPosVal = $('sub-pos-val');
+  const subOutlineRange = $('sub-outline-range');
+  const subOutlineVal = $('sub-outline-val');
+  const subUppercaseToggle = $('sub-uppercase-toggle');
+  const safeZonesToggle = $('safe-zones-toggle');
+
+  const scriptInput = $('script-input');
+  const sampleScriptBtn = $('sample-script-btn');
+  const clearScriptBtn = $('clear-script-btn');
+  const statWords = $('stat-words');
+  const statChunks = $('stat-chunks');
+  const statDuration = $('stat-duration');
+  const activeProviderLabel = $('active-provider-label');
+
+  const buildVideoBtn = $('build-video-btn');
+  const rerollBgBtn = $('reroll-bg-btn');
+  const renderStatusText = $('render-status-text');
+  const renderPctText = $('render-pct-text');
+  const renderProgressFill = $('render-progress-fill');
+  const exportVideoBtn = $('export-video-btn');
+  const cancelExportBtn = $('cancel-export-btn');
+  const exportReadyBox = $('export-ready-box');
+  const exportFileMeta = $('export-file-meta');
+  const redownloadBtn = $('redownload-btn');
+
+  const recIndicator = $('rec-indicator');
+  const playPauseBtn = $('play-pause-btn');
+  const restartPreviewBtn = $('restart-preview-btn');
+  const previewTimeLabel = $('preview-time-label');
+  const previewSeekRange = $('preview-seek-range');
+
+  const webSpeechModal = $('webspeech-export-modal');
+  const modalExportTabAudioBtn = $('modal-export-tab-audio-btn');
+  const modalExportSilentBtn = $('modal-export-silent-btn');
+  const modalCloseBtn = $('modal-close-btn');
+  const toastEl = $('toast');
+
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3200);
+  }
+
+  function formatTime(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes) return '0 KB';
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function setProgress(pct, text) {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    renderProgressFill.style.width = `${clamped}%`;
+    renderPctText.textContent = `${clamped}%`;
+    if (text !== undefined) renderStatusText.textContent = text;
+  }
+
+  function updateStorageBadge() {
+    bgCountBadge.textContent = backgrounds.length;
+    const logoText = logoRecord ? 'Logo salva' : 'Sem logo';
+    storageStatusText.textContent = `${backgrounds.length} fundo(s) • ${logoText} (salvos localmente)`;
+  }
+
+  // ==================== TABS ====================
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
+      btn.classList.add('active');
+      const pane = $('pane-' + btn.dataset.tab);
+      if (pane) pane.classList.add('active');
+    });
+  });
+
+  // ==================== SYNC PREFS TO UI ====================
+  function applyPrefsToUI() {
+    bgModeSelect.value = prefs.bgMode;
+    bgIntervalField.style.display = prefs.bgMode === 'cycle-random' ? 'flex' : 'none';
+    bgIntervalRange.value = prefs.bgSwitchInterval;
+    bgIntervalVal.textContent = `${prefs.bgSwitchInterval}s`;
+
+    const kbPct = Math.round((prefs.kenBurnsStrength || 0.14) * 100);
+    kenBurnsRange.value = kbPct;
+    kenBurnsVal.textContent = `${kbPct}%`;
+
+    const ovPct = Math.round((prefs.overlayOpacity || 0.48) * 100);
+    overlayRange.value = ovPct;
+    overlayVal.textContent = `${ovPct}%`;
+
+    logoPosGrid.querySelectorAll('.pos-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.pos === prefs.logoPosition);
+    });
+    logoSizeRange.value = prefs.logoSize;
+    logoSizeVal.textContent = `${prefs.logoSize}%`;
+    logoOpacityRange.value = prefs.logoOpacity;
+    logoOpacityVal.textContent = `${prefs.logoOpacity}%`;
+
+    ttsProviderSelect.value = prefs.ttsProvider;
+    updateProviderVisibility();
+
+    elevenKeyInput.value = prefs.elevenApiKey || '';
+    elevenVoiceInput.value = prefs.elevenVoiceId || 'pNInz6obpgDQGcFmaJgB';
+    elevenModelSelect.value = prefs.elevenModelId || 'eleven_multilingual_v2';
+    openaiKeyInput.value = prefs.openaiApiKey || '';
+    openaiVoiceSelect.value = prefs.openaiVoice || 'onyx';
+    openaiModelSelect.value = prefs.openaiModel || 'tts-1';
+    googleKeyInput.value = prefs.googleApiKey || '';
+    googleVoiceSelect.value = prefs.googleVoice || 'pt-BR-Neural2-B';
+
+    speedRange.value = prefs.speechSpeed;
+    speedVal.textContent = `${Number(prefs.speechSpeed).toFixed(2)}x`;
+    speedPresets.querySelectorAll('.preset-chip').forEach((c) => {
+      c.classList.toggle('active', Math.abs(Number(c.dataset.speed) - Number(prefs.speechSpeed)) < 0.01);
+    });
+
+    chunkPresets.querySelectorAll('.preset-chip').forEach((c) => {
+      c.classList.toggle('active', Number(c.dataset.chunk) === Number(prefs.wordsPerChunk));
+    });
+
+    highlightColorPicker.value = prefs.subtitleHighlight;
+    highlightSwatches.querySelectorAll('.swatch').forEach((s) => {
+      s.classList.toggle('active', s.dataset.color.toLowerCase() === (prefs.subtitleHighlight || '').toLowerCase());
+    });
+
+    subSizeRange.value = prefs.subtitleSize;
+    subSizeVal.textContent = `${prefs.subtitleSize}px`;
+    subPosRange.value = prefs.subtitlePositionY;
+    subPosVal.textContent = `${prefs.subtitlePositionY}%`;
+    subOutlineRange.value = prefs.subtitleOutline;
+    subOutlineVal.textContent = `${prefs.subtitleOutline}px`;
+    subUppercaseToggle.checked = prefs.subtitleUppercase !== false;
+    safeZonesToggle.checked = !!prefs.showSafeZones;
+
+    if (prefs.lastScript && !scriptInput.value) {
+      scriptInput.value = prefs.lastScript;
+    }
+
+    updateScriptStats();
+  }
+
+  function updateProviderVisibility() {
+    const p = prefs.ttsProvider;
+    ['webspeech', 'elevenlabs', 'openai', 'google', 'audio-file'].forEach((id) => {
+      const box = $('provider-' + id);
+      if (box) box.classList.toggle('active', id === p);
+    });
+
+    const labels = {
+      webspeech: '🆓 Voz do Navegador (pt-BR)',
+      elevenlabs: '⚡ ElevenLabs API',
+      openai: '🤖 OpenAI TTS',
+      google: '☁️ Google Cloud TTS',
+      'audio-file': '🎵 Áudio Upload'
+    };
+    activeProviderLabel.textContent = labels[p] || p;
+  }
+
+  function populateWebVoices() {
+    const voices = StudioTTS.getAvailableWebVoices();
+    webSpeechVoiceSelect.innerHTML = '';
+    if (voices.length === 0) {
+      webSpeechVoiceSelect.innerHTML = '<option value="">Voz padrão do sistema (pt-BR)</option>';
+      return;
+    }
+
+    voices.forEach((v) => {
+      const opt = document.createElement('option');
+      opt.value = v.voiceURI;
+      opt.textContent = `${v.name} (${v.lang})`;
+      webSpeechVoiceSelect.appendChild(opt);
+    });
+
+    if (prefs.webSpeechVoiceURI && voices.some((v) => v.voiceURI === prefs.webSpeechVoiceURI)) {
+      webSpeechVoiceSelect.value = prefs.webSpeechVoiceURI;
+    } else {
+      webSpeechVoiceSelect.value = voices[0].voiceURI;
+      prefs.webSpeechVoiceURI = voices[0].voiceURI;
+      StudioDB.savePrefs(prefs);
+    }
+  }
+
+  // ==================== GALLERY & LOGO RENDERING ====================
+  function renderBackgroundGallery() {
+    updateStorageBadge();
+    if (backgrounds.length === 0) {
+      bgGallery.innerHTML = '<div class="media-empty">Nenhum fundo salvo ainda. Suba imagens/vídeos ou clique em "✨ 4 Prontos".</div>';
+      return;
+    }
+
+    bgGallery.innerHTML = '';
+    backgrounds.forEach((rec) => {
+      const item = document.createElement('div');
+      item.className = 'media-item';
+      item.title = rec.name;
+
+      const img = document.createElement('img');
+      img.src = rec.thumb || '';
+      img.alt = rec.name;
+      item.appendChild(img);
+
+      const badge = document.createElement('span');
+      badge.className = 'media-type';
+      badge.textContent = rec.type === 'video' ? 'VID' : 'IMG';
+      item.appendChild(badge);
+
+      const del = document.createElement('button');
+      del.className = 'media-del';
+      del.textContent = '✕';
+      del.title = 'Remover da biblioteca';
+      del.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await StudioDB.deleteBackground(rec.id);
+        backgrounds = backgrounds.filter((b) => b.id !== rec.id);
+        renderBackgroundGallery();
+        await reloadVisualAssets();
+        showToast('Fundo removido da biblioteca.');
+      });
+      item.appendChild(del);
+
+      bgGallery.appendChild(item);
+    });
+  }
+
+  function renderLogoPreview() {
+    updateStorageBadge();
+    if (!logoRecord) {
+      logoPreviewImg.style.display = 'none';
+      logoPreviewName.textContent = 'Nenhuma logo salva';
+      logoPreviewDims.textContent = 'Clique abaixo para enviar seu PNG';
+      removeLogoBtn.disabled = true;
+      return;
+    }
+    logoPreviewImg.src = logoRecord.thumb;
+    logoPreviewImg.style.display = 'block';
+    logoPreviewName.textContent = logoRecord.name;
+    logoPreviewDims.textContent = `${logoRecord.width}×${logoRecord.height}px • Salva automaticamente`;
+    removeLogoBtn.disabled = false;
+  }
+
+  async function handleBackgroundFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+
+    let added = 0;
+    for (const file of files) {
+      try {
+        const rec = await StudioDB.addBackgroundFile(file);
+        backgrounds.push(rec);
+        added++;
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    if (added > 0) {
+      renderBackgroundGallery();
+      await reloadVisualAssets();
+      showToast(`${added} fundo(s) salvo(s) na biblioteca!`);
+    }
+  }
+
+  // ==================== SCRIPT STATS & LIVE STILL PREVIEW ====================
+  function getPreviewTimeline() {
+    if (currentTrack && currentTrack.timeline) return currentTrack.timeline;
+    const text = scriptInput.value.trim() || 'SEU ROTEIRO APARECE AQUI';
+    const est = StudioTTS.estimateWebSpeechDuration(text, prefs.speechSpeed);
+    return StudioTTS.buildTimeline(text, est, prefs.wordsPerChunk);
+  }
+
+  function updateScriptStats() {
+    const text = scriptInput.value.trim();
+    const tokens = StudioTTS.tokenizeScript(text);
+    const estSpeech = StudioTTS.estimateWebSpeechDuration(text, prefs.speechSpeed);
+    const tl = StudioTTS.buildTimeline(text, estSpeech, prefs.wordsPerChunk);
+
+    statWords.textContent = `${tokens.length} ${tokens.length === 1 ? 'palavra' : 'palavras'}`;
+    statChunks.textContent = `${tl.chunks.length} ${tl.chunks.length === 1 ? 'bloco' : 'blocos'}`;
+
+    if (currentTrack && currentTrack.mode === 'audio-buffer') {
+      statDuration.textContent = `Duração exata: ${formatTime(currentTrack.totalDuration)}`;
+    } else {
+      statDuration.textContent = `Duração est.: ${formatTime(tl.totalDuration)}`;
+    }
+
+    // Se já havia um track montado e o texto/blocos/velocidade mudou, atualiza timeline no preview
+    if (currentTrack && currentTrack.mode === 'webspeech') {
+      currentTrack = StudioTTS.prepareWebSpeechTrack(text || 'Preview', prefs);
+    } else if (currentTrack && currentTrack.mode === 'audio-buffer' && text) {
+      currentTrack.timeline = StudioTTS.buildTimeline(text, currentTrack.speechDuration, prefs.wordsPerChunk);
+    }
+    if (!isPlaying && !isExporting) {
+      drawStaticPreview();
+    }
+  }
+
+  async function reloadVisualAssets() {
+    if (loadedAssets) {
+      loadedAssets.dispose();
+      loadedAssets = null;
+    }
+    loadedAssets = await StudioRenderer.loadSceneAssets(backgrounds, logoRecord, prefs);
+    if (!isPlaying && !isExporting) {
+      drawStaticPreview();
+    }
+  }
+
+  function drawStaticPreview() {
+    const tl = getPreviewTimeline();
+    const t = currentTrack ? previewTime : Math.min(0.6, (tl.speechDuration || 2) * 0.15);
+    StudioRenderer.renderFrame({
+      ctx,
+      timeSec: t,
+      totalDuration: tl.totalDuration || 10,
+      assets: loadedAssets,
+      timeline: tl,
+      forcedWordIndex: currentTrack ? previewForcedWordIdx : null,
+      prefs,
+      isExport: false
+    });
+  }
+
+  // ==================== BUILD VIDEO FLOW ====================
+  async function buildVideo(autoPlay = true) {
+    const script = scriptInput.value.trim();
+    if (!script) {
+      showToast('Cole seu roteiro primeiro!');
+      scriptInput.focus();
+      return;
+    }
+
+    stopPreview();
+    buildVideoBtn.disabled = true;
+    exportVideoBtn.disabled = true;
+    exportReadyBox.classList.remove('visible');
+    setProgress(12, 'Preparando narração e sincronizando legendas...');
+
+    try {
+      // Recarrega fundos sorteados aleatoriamente + logo fixa
+      setProgress(25, 'Sorteando fundos da biblioteca e carregando logo...');
+      await reloadVisualAssets();
+
+      // Gera ou prepara narração + timeline exata
+      currentTrack = await StudioTTS.prepareNarration({
+        script,
+        prefs,
+        uploadedAudioFile,
+        onStatus: (msg) => setProgress(55, msg)
+      });
+
+      previewTime = 0;
+      previewForcedWordIdx = null;
+      playPauseBtn.disabled = false;
+      restartPreviewBtn.disabled = false;
+      previewSeekRange.disabled = false;
+      previewSeekRange.value = 0;
+      exportVideoBtn.disabled = false;
+
+      updatePreviewTimeUI(0, currentTrack.totalDuration);
+      updateScriptStats();
+      drawStaticPreview();
+
+      const fmt = StudioRenderer.pickBestMimeType();
+      exportVideoBtn.textContent = `⬇️ Gerar e Baixar Vídeo (.${fmt.ext.toUpperCase()} 1080×1920)`;
+
+      const sceneCount = loadedAssets ? loadedAssets.scenes.length : 0;
+      const modeLabel =
+        currentTrack.mode === 'audio-buffer'
+          ? `Áudio pronto (${formatTime(currentTrack.totalDuration)} exatos) • ${sceneCount || 'fundo padrão'} cena(s)`
+          : `Voz gratuita pronta (~${formatTime(currentTrack.totalDuration)}) • ${sceneCount || 'fundo padrão'} cena(s)`;
+
+      setProgress(100, `Vídeo montado! ${modeLabel}.`);
+      showToast('Vídeo montado com sucesso! Confira no preview ou clique em Baixar.');
+
+      if (autoPlay) {
+        startPreview(0);
+      }
+    } catch (err) {
+      console.error(err);
+      setProgress(0, 'Erro: ' + err.message);
+      showToast(err.message);
+    } finally {
+      buildVideoBtn.disabled = false;
+    }
+  }
+
+  // ==================== PREVIEW PLAYBACK ====================
+  function updatePreviewTimeUI(current, total) {
+    const safeTotal = Math.max(0.1, total || 0.1);
+    previewTimeLabel.textContent = `${formatTime(current)} / ${formatTime(safeTotal)}`;
+    previewSeekRange.value = Math.min(1000, Math.round((current / safeTotal) * 1000));
+  }
+
+  function stopPreview() {
+    isPlaying = false;
+    playPauseBtn.textContent = '▶ Reproduzir';
+    if (previewRafId) { cancelAnimationFrame(previewRafId); previewRafId = null; }
+    if (previewAudioSource) {
+      try { previewAudioSource.onended = null; previewAudioSource.stop(); } catch {}
+      previewAudioSource = null;
+    }
+    if (previewWebSpeechCtrl) {
+      previewWebSpeechCtrl.stop();
+      previewWebSpeechCtrl = null;
+    }
+    if (loadedAssets) loadedAssets.pauseVideos();
+  }
+
+  async function startPreview(fromSec = 0) {
+    if (!currentTrack || isExporting) return;
+    stopPreview();
+
+    isPlaying = true;
+    playPauseBtn.textContent = '⏸ Pausar';
+    previewForcedWordIdx = null;
+
+    if (loadedAssets) {
+      if (fromSec <= 0.05) loadedAssets.resetVideos();
+      loadedAssets.playVideos();
+    }
+
+    if (currentTrack.mode === 'audio-buffer' && currentTrack.audioBuffer) {
+      const audioCtx = StudioTTS.getAudioContext();
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+
+      const rate = currentTrack.playbackRate || 1.0;
+      const clampedStart = Math.max(0, Math.min(currentTrack.speechDuration - 0.05, fromSec));
+      const bufferOffset = clampedStart * rate;
+
+      previewAudioSource = audioCtx.createBufferSource();
+      previewAudioSource.buffer = currentTrack.audioBuffer;
+      previewAudioSource.playbackRate.value = rate;
+      previewAudioSource.connect(audioCtx.destination);
+
+      previewAudioOffset = clampedStart;
+      previewAudioStartCtx = audioCtx.currentTime;
+      let endedAt = null;
+
+      previewAudioSource.onended = () => {
+        endedAt = performance.now();
+      };
+      previewAudioSource.start(0, Math.max(0, Math.min(currentTrack.audioBuffer.duration - 0.02, bufferOffset)));
+
+      const loop = () => {
+        if (!isPlaying) return;
+        const elapsed = previewAudioOffset + (audioCtx.currentTime - previewAudioStartCtx);
+        previewTime = Math.min(currentTrack.totalDuration, elapsed);
+
+        StudioRenderer.renderFrame({
+          ctx,
+          timeSec: previewTime,
+          totalDuration: currentTrack.totalDuration,
+          assets: loadedAssets,
+          timeline: currentTrack.timeline,
+          forcedWordIndex: null,
+          prefs,
+          isExport: false
+        });
+        updatePreviewTimeUI(previewTime, currentTrack.totalDuration);
+
+        if (endedAt !== null && performance.now() - endedAt >= StudioTTS.TAIL_PAD_SEC * 1000) {
+          stopPreview();
+          previewTime = 0;
+          updatePreviewTimeUI(currentTrack.totalDuration, currentTrack.totalDuration);
+          return;
+        }
+        previewRafId = requestAnimationFrame(loop);
+      };
+      previewRafId = requestAnimationFrame(loop);
+    } else {
+      // Web Speech API sincronizado em tempo real
+      previewTime = 0;
+      previewForcedWordIdx = 0;
+      previewStartPerf = performance.now();
+
+      previewWebSpeechCtrl = StudioTTS.playWebSpeechSynced({
+        script: currentTrack.script,
+        speed: prefs.speechSpeed,
+        voiceURI: prefs.webSpeechVoiceURI,
+        onWordIndex: (wIdx) => { previewForcedWordIdx = wIdx; },
+        onComplete: () => {
+          stopPreview();
+          updatePreviewTimeUI(previewTime, Math.max(previewTime, currentTrack.totalDuration));
+        },
+        onError: (err) => {
+          stopPreview();
+          showToast(err.message);
+        }
+      });
+
+      const loop = () => {
+        if (!isPlaying) return;
+        previewTime = (performance.now() - previewStartPerf) / 1000;
+        const displayTotal = Math.max(currentTrack.totalDuration, previewTime);
+
+        StudioRenderer.renderFrame({
+          ctx,
+          timeSec: previewTime,
+          totalDuration: displayTotal,
+          assets: loadedAssets,
+          timeline: currentTrack.timeline,
+          forcedWordIndex: previewForcedWordIdx,
+          prefs,
+          isExport: false
+        });
+        updatePreviewTimeUI(previewTime, displayTotal);
+        previewRafId = requestAnimationFrame(loop);
+      };
+      previewRafId = requestAnimationFrame(loop);
+    }
+  }
+
+  // ==================== EXPORT & DOWNLOAD ====================
+  function triggerDownload(url, filename) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  async function runExport(captureTabAudio = false) {
+    if (!currentTrack || isExporting) return;
+    stopPreview();
+
+    isExporting = true;
+    exportAbortCtrl = new AbortController();
+    buildVideoBtn.disabled = true;
+    exportVideoBtn.disabled = true;
+    playPauseBtn.disabled = true;
+    restartPreviewBtn.disabled = true;
+    previewSeekRange.disabled = true;
+    cancelExportBtn.style.display = 'inline-flex';
+    recIndicator.classList.add('visible');
+    exportReadyBox.classList.remove('visible');
+    setProgress(1, 'Renderizando vídeo 1080×1920 em tempo real (não feche esta aba)...');
+
+    try {
+      const result = await StudioRenderer.exportVideo({
+        canvas,
+        track: currentTrack,
+        assets: loadedAssets,
+        prefs,
+        captureTabAudio,
+        signal: exportAbortCtrl.signal,
+        onProgress: (pct, elapsed, total) => {
+          setProgress(pct, `Renderizando 1080×1920... ${formatTime(elapsed)} / ${formatTime(Math.max(elapsed, total))}`);
+        }
+      });
+
+      if (lastExportUrl) URL.revokeObjectURL(lastExportUrl);
+      lastExportUrl = URL.createObjectURL(result.blob);
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
+      lastExportFilename = `tiktok-studio-${stamp}.${result.ext}`;
+
+      exportFileMeta.textContent = `${lastExportFilename} • ${formatTime(result.duration)} • ${formatBytes(result.blob.size)}`;
+      exportReadyBox.classList.add('visible');
+      setProgress(100, `Exportação concluída! Download iniciado (${formatBytes(result.blob.size)}).`);
+
+      triggerDownload(lastExportUrl, lastExportFilename);
+      showToast('Vídeo 1080×1920 gerado e baixado!');
+    } catch (err) {
+      console.error(err);
+      setProgress(0, err.message || 'Exportação interrompida.');
+      showToast(err.message || 'Falha ao exportar vídeo.');
+    } finally {
+      isExporting = false;
+      exportAbortCtrl = null;
+      buildVideoBtn.disabled = false;
+      exportVideoBtn.disabled = !currentTrack;
+      playPauseBtn.disabled = !currentTrack;
+      restartPreviewBtn.disabled = !currentTrack;
+      previewSeekRange.disabled = !currentTrack;
+      cancelExportBtn.style.display = 'none';
+      recIndicator.classList.remove('visible');
+      drawStaticPreview();
+    }
+  }
+
+  // ==================== EVENT LISTENERS ====================
+  // Drag & Drop / Upload de Fundos
+  bgDropzone.addEventListener('click', () => bgFileInput.click());
+  bgFileInput.addEventListener('change', (e) => {
+    handleBackgroundFiles(e.target.files);
+    bgFileInput.value = '';
+  });
+  bgDropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    bgDropzone.classList.add('dragover');
+  });
+  bgDropzone.addEventListener('dragleave', () => bgDropzone.classList.remove('dragover'));
+  bgDropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    bgDropzone.classList.remove('dragover');
+    handleBackgroundFiles(e.dataTransfer.files);
+  });
+
+  genSamplesBtn.addEventListener('click', async () => {
+    genSamplesBtn.disabled = true;
+    genSamplesBtn.textContent = 'Gerando...';
+    try {
+      const created = await StudioDB.generateSampleBackgrounds();
+      backgrounds.push(...created);
+      renderBackgroundGallery();
+      await reloadVisualAssets();
+      showToast('4 fundos verticais 1080×1920 gerados e salvos!');
+    } finally {
+      genSamplesBtn.disabled = false;
+      genSamplesBtn.textContent = '✨ 4 Prontos';
+    }
+  });
+
+  clearBgBtn.addEventListener('click', async () => {
+    if (backgrounds.length === 0) return;
+    if (!confirm('Remover todas as imagens e vídeos de fundo salvos?')) return;
+    await StudioDB.clearBackgrounds();
+    backgrounds = [];
+    renderBackgroundGallery();
+    await reloadVisualAssets();
+    showToast('Biblioteca de fundos limpa.');
+  });
+
+  // Controles de Fundo
+  bgModeSelect.addEventListener('change', async () => {
+    prefs.bgMode = bgModeSelect.value;
+    bgIntervalField.style.display = prefs.bgMode === 'cycle-random' ? 'flex' : 'none';
+    StudioDB.savePrefs(prefs);
+    await reloadVisualAssets();
+  });
+
+  bgIntervalRange.addEventListener('input', () => {
+    prefs.bgSwitchInterval = Number(bgIntervalRange.value);
+    bgIntervalVal.textContent = `${prefs.bgSwitchInterval}s`;
+    StudioDB.savePrefs(prefs);
+  });
+
+  kenBurnsRange.addEventListener('input', () => {
+    const v = Number(kenBurnsRange.value);
+    prefs.kenBurnsStrength = v / 100;
+    kenBurnsVal.textContent = `${v}%`;
+    StudioDB.savePrefs(prefs);
+    if (!isPlaying) drawStaticPreview();
+  });
+
+  overlayRange.addEventListener('input', () => {
+    const v = Number(overlayRange.value);
+    prefs.overlayOpacity = v / 100;
+    overlayVal.textContent = `${v}%`;
+    StudioDB.savePrefs(prefs);
+    if (!isPlaying) drawStaticPreview();
+  });
+
+  // Controles de Logo
+  uploadLogoBtn.addEventListener('click', () => logoFileInput.click());
+  logoFileInput.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      logoRecord = await StudioDB.saveLogoFile(file);
+      renderLogoPreview();
+      await reloadVisualAssets();
+      showToast('Logo salva! Será aplicada em todos os vídeos.');
+    } catch (err) {
+      showToast(err.message);
+    }
+    logoFileInput.value = '';
+  });
+
+  removeLogoBtn.addEventListener('click', async () => {
+    await StudioDB.deleteLogo();
+    logoRecord = null;
+    renderLogoPreview();
+    await reloadVisualAssets();
+    showToast('Logo removida.');
+  });
+
+  logoPosGrid.querySelectorAll('.pos-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      prefs.logoPosition = btn.dataset.pos;
+      logoPosGrid.querySelectorAll('.pos-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      StudioDB.savePrefs(prefs);
+      if (!isPlaying) drawStaticPreview();
+    });
+  });
+
+  logoSizeRange.addEventListener('input', () => {
+    prefs.logoSize = Number(logoSizeRange.value);
+    logoSizeVal.textContent = `${prefs.logoSize}%`;
+    StudioDB.savePrefs(prefs);
+    if (!isPlaying) drawStaticPreview();
+  });
+
+  logoOpacityRange.addEventListener('input', () => {
+    prefs.logoOpacity = Number(logoOpacityRange.value);
+    logoOpacityVal.textContent = `${prefs.logoOpacity}%`;
+    StudioDB.savePrefs(prefs);
+    if (!isPlaying) drawStaticPreview();
+  });
+
+  // Controles de Voz / TTS
+  ttsProviderSelect.addEventListener('change', () => {
+    prefs.ttsProvider = ttsProviderSelect.value;
+    updateProviderVisibility();
+    StudioDB.savePrefs(prefs);
+  });
+
+  webSpeechVoiceSelect.addEventListener('change', () => {
+    prefs.webSpeechVoiceURI = webSpeechVoiceSelect.value;
+    StudioDB.savePrefs(prefs);
+  });
+
+  elevenKeyInput.addEventListener('input', () => { prefs.elevenApiKey = elevenKeyInput.value; StudioDB.savePrefs(prefs); });
+  elevenVoiceInput.addEventListener('input', () => { prefs.elevenVoiceId = elevenVoiceInput.value; StudioDB.savePrefs(prefs); });
+  elevenModelSelect.addEventListener('change', () => { prefs.elevenModelId = elevenModelSelect.value; StudioDB.savePrefs(prefs); });
+  elevenVoiceSelect.addEventListener('change', () => {
+    elevenVoiceInput.value = elevenVoiceSelect.value;
+    prefs.elevenVoiceId = elevenVoiceSelect.value;
+    StudioDB.savePrefs(prefs);
+  });
+
+  loadElevenVoicesBtn.addEventListener('click', async () => {
+    loadElevenVoicesBtn.disabled = true;
+    loadElevenVoicesBtn.textContent = 'Buscando...';
+    try {
+      const voices = await StudioTTS.fetchElevenLabsVoices(elevenKeyInput.value);
+      elevenVoiceSelect.innerHTML = '';
+      voices.forEach((v) => {
+        const opt = document.createElement('option');
+        opt.value = v.id;
+        opt.textContent = `${v.name} (${v.category || 'voz'})`;
+        elevenVoiceSelect.appendChild(opt);
+      });
+      elevenVoiceSelect.style.display = 'block';
+      if (voices.length > 0) {
+        elevenVoiceSelect.value = voices[0].id;
+        elevenVoiceInput.value = voices[0].id;
+        prefs.elevenVoiceId = voices[0].id;
+        StudioDB.savePrefs(prefs);
+      }
+      showToast(`${voices.length} vozes da ElevenLabs carregadas!`);
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      loadElevenVoicesBtn.disabled = false;
+      loadElevenVoicesBtn.textContent = 'Carregar minhas vozes';
+    }
+  });
+
+  openaiKeyInput.addEventListener('input', () => { prefs.openaiApiKey = openaiKeyInput.value; StudioDB.savePrefs(prefs); });
+  openaiVoiceSelect.addEventListener('change', () => { prefs.openaiVoice = openaiVoiceSelect.value; StudioDB.savePrefs(prefs); });
+  openaiModelSelect.addEventListener('change', () => { prefs.openaiModel = openaiModelSelect.value; StudioDB.savePrefs(prefs); });
+
+  googleKeyInput.addEventListener('input', () => { prefs.googleApiKey = googleKeyInput.value; StudioDB.savePrefs(prefs); });
+  googleVoiceSelect.addEventListener('change', () => { prefs.googleVoice = googleVoiceSelect.value; StudioDB.savePrefs(prefs); });
+
+  uploadAudioBtn.addEventListener('click', () => audioFileInput.click());
+  audioFileInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    uploadedAudioFile = file;
+    uploadedAudioName.textContent = `Selecionado: ${file.name} (${formatBytes(file.size)})`;
+    showToast('Áudio pronto! Agora clique em "Montar Vídeo".');
+  });
+
+  function setSpeed(val) {
+    const s = Math.max(0.85, Math.min(1.4, Number(val) || 1.0));
+    prefs.speechSpeed = s;
+    speedRange.value = s;
+    speedVal.textContent = `${s.toFixed(2)}x`;
+    speedPresets.querySelectorAll('.preset-chip').forEach((c) => {
+      c.classList.toggle('active', Math.abs(Number(c.dataset.speed) - s) < 0.01);
+    });
+    StudioDB.savePrefs(prefs);
+    updateScriptStats();
+  }
+
+  speedRange.addEventListener('input', () => setSpeed(speedRange.value));
+  speedPresets.querySelectorAll('.preset-chip').forEach((c) => {
+    c.addEventListener('click', () => setSpeed(c.dataset.speed));
+  });
+
+  // Controles de Legendas
+  chunkPresets.querySelectorAll('.preset-chip').forEach((c) => {
+    c.addEventListener('click', () => {
+      prefs.wordsPerChunk = Number(c.dataset.chunk);
+      chunkPresets.querySelectorAll('.preset-chip').forEach((x) => x.classList.toggle('active', x === c));
+      StudioDB.savePrefs(prefs);
+      if (currentTrack && currentTrack.mode === 'audio-buffer') {
+        currentTrack.timeline = StudioTTS.buildTimeline(scriptInput.value, currentTrack.speechDuration, prefs.wordsPerChunk);
+      }
+      updateScriptStats();
+    });
+  });
+
+  function setHighlightColor(hex) {
+    prefs.subtitleHighlight = hex;
+    highlightColorPicker.value = hex;
+    highlightSwatches.querySelectorAll('.swatch').forEach((s) => {
+      s.classList.toggle('active', s.dataset.color.toLowerCase() === hex.toLowerCase());
+    });
+    StudioDB.savePrefs(prefs);
+    if (!isPlaying) drawStaticPreview();
+  }
+
+  highlightSwatches.querySelectorAll('.swatch').forEach((s) => {
+    s.addEventListener('click', () => setHighlightColor(s.dataset.color));
+  });
+  highlightColorPicker.addEventListener('input', () => setHighlightColor(highlightColorPicker.value));
+
+  subSizeRange.addEventListener('input', () => {
+    prefs.subtitleSize = Number(subSizeRange.value);
+    subSizeVal.textContent = `${prefs.subtitleSize}px`;
+    StudioDB.savePrefs(prefs);
+    if (!isPlaying) drawStaticPreview();
+  });
+
+  subPosRange.addEventListener('input', () => {
+    prefs.subtitlePositionY = Number(subPosRange.value);
+    subPosVal.textContent = `${prefs.subtitlePositionY}%`;
+    StudioDB.savePrefs(prefs);
+    if (!isPlaying) drawStaticPreview();
+  });
+
+  subOutlineRange.addEventListener('input', () => {
+    prefs.subtitleOutline = Number(subOutlineRange.value);
+    subOutlineVal.textContent = `${prefs.subtitleOutline}px`;
+    StudioDB.savePrefs(prefs);
+    if (!isPlaying) drawStaticPreview();
+  });
+
+  subUppercaseToggle.addEventListener('change', () => {
+    prefs.subtitleUppercase = subUppercaseToggle.checked;
+    StudioDB.savePrefs(prefs);
+    if (!isPlaying) drawStaticPreview();
+  });
+
+  safeZonesToggle.addEventListener('change', () => {
+    prefs.showSafeZones = safeZonesToggle.checked;
+    StudioDB.savePrefs(prefs);
+    if (!isPlaying) drawStaticPreview();
+  });
+
+  // Roteiro & Ações Principais
+  scriptInput.addEventListener('input', () => {
+    prefs.lastScript = scriptInput.value;
+    StudioDB.savePrefs(prefs);
+    updateScriptStats();
+  });
+
+  sampleScriptBtn.addEventListener('click', () => {
+    scriptInput.value =
+      'Você sabia que a maioria das pessoas perde tempo editando vídeo por horas? ' +
+      'Com um fluxo automatizado, você só cola o roteiro e aperta um botão. ' +
+      'O fundo se move sozinho, sua logo já entra na posição certa e as legendas prendem a atenção do começo ao fim. ' +
+      'Salve esse vídeo e teste hoje mesmo!';
+    prefs.lastScript = scriptInput.value;
+    StudioDB.savePrefs(prefs);
+    updateScriptStats();
+    showToast('Roteiro de exemplo colado!');
+  });
+
+  clearScriptBtn.addEventListener('click', () => {
+    scriptInput.value = '';
+    prefs.lastScript = '';
+    StudioDB.savePrefs(prefs);
+    updateScriptStats();
+  });
+
+  buildVideoBtn.addEventListener('click', () => buildVideo(true));
+
+  rerollBgBtn.addEventListener('click', async () => {
+    if (backgrounds.length === 0) {
+      showToast('Suba imagens ou clique em "✨ 4 Prontos" na aba Fundos!');
+      return;
+    }
+    await reloadVisualAssets();
+    showToast('Novo(s) fundo(s) sorteado(s) da sua biblioteca!');
+  });
+
+  // Controles do Player Preview
+  playPauseBtn.addEventListener('click', () => {
+    if (!currentTrack) return;
+    if (isPlaying) stopPreview();
+    else startPreview(currentTrack.mode === 'audio-buffer' ? previewTime : 0);
+  });
+
+  restartPreviewBtn.addEventListener('click', () => {
+    if (!currentTrack) return;
+    previewTime = 0;
+    previewForcedWordIdx = null;
+    startPreview(0);
+  });
+
+  previewSeekRange.addEventListener('input', () => {
+    if (!currentTrack) return;
+    const ratio = Number(previewSeekRange.value) / 1000;
+    previewTime = ratio * currentTrack.totalDuration;
+    previewForcedWordIdx = null;
+    updatePreviewTimeUI(previewTime, currentTrack.totalDuration);
+    if (isPlaying && currentTrack.mode === 'audio-buffer') {
+      startPreview(previewTime);
+    } else if (!isPlaying) {
+      drawStaticPreview();
+    }
+  });
+
+  // Exportação & Modal WebSpeech
+  exportVideoBtn.addEventListener('click', () => {
+    if (!currentTrack) return;
+    if (currentTrack.mode === 'webspeech') {
+      webSpeechModal.classList.add('open');
+    } else {
+      runExport(false);
+    }
+  });
+
+  modalExportTabAudioBtn.addEventListener('click', () => {
+    webSpeechModal.classList.remove('open');
+    runExport(true);
+  });
+
+  modalExportSilentBtn.addEventListener('click', () => {
+    webSpeechModal.classList.remove('open');
+    runExport(false);
+  });
+
+  modalCloseBtn.addEventListener('click', () => webSpeechModal.classList.remove('open'));
+  webSpeechModal.addEventListener('click', (e) => {
+    if (e.target === webSpeechModal) webSpeechModal.classList.remove('open');
+  });
+
+  cancelExportBtn.addEventListener('click', () => {
+    if (exportAbortCtrl) exportAbortCtrl.abort();
+  });
+
+  redownloadBtn.addEventListener('click', () => {
+    if (lastExportUrl && lastExportFilename) {
+      triggerDownload(lastExportUrl, lastExportFilename);
+    }
+  });
+
+  // ==================== ONLINE LINK PILL ====================
+  const copyOnlineLinkBtn = $('copy-online-link-btn');
+  let publicOnlineUrl = '';
+
+  async function checkPublicUrl() {
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    const isLocalHost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if (!isLocalHost && location.origin.startsWith('https://')) {
+      publicOnlineUrl = location.origin;
+      if (copyOnlineLinkBtn) copyOnlineLinkBtn.style.display = 'inline-flex';
+      return;
+    }
+    try {
+      const res = await fetch('/api/public-url', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const url = (data.url || '').trim();
+      if (url && copyOnlineLinkBtn) {
+        publicOnlineUrl = url;
+        copyOnlineLinkBtn.style.display = 'inline-flex';
+      }
+    } catch {}
+  }
+
+  if (copyOnlineLinkBtn) {
+    copyOnlineLinkBtn.addEventListener('click', () => {
+      if (!publicOnlineUrl) return;
+      navigator.clipboard.writeText(publicOnlineUrl).then(() => {
+        showToast('Link online copiado: ' + publicOnlineUrl);
+      }).catch(() => {
+        prompt('Copie seu link online:', publicOnlineUrl);
+      });
+    });
+  }
+
+  // ==================== INIT ====================
+  async function init() {
+    applyPrefsToUI();
+    populateWebVoices();
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = populateWebVoices;
+    }
+
+    try {
+      backgrounds = await StudioDB.getAllBackgrounds();
+      logoRecord = await StudioDB.getLogo();
+    } catch (err) {
+      console.error('Erro ao abrir IndexedDB:', err);
+      showToast('Aviso: armazenamento local indisponível neste modo.');
+    }
+
+    renderBackgroundGallery();
+    renderLogoPreview();
+    await reloadVisualAssets();
+    drawStaticPreview();
+    checkPublicUrl();
+    setInterval(checkPublicUrl, 10000);
+  }
+
+  init();
+})();
