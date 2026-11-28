@@ -191,6 +191,30 @@
     await txStore(STORE_ASSETS, 'readwrite', (store) => store.delete('logo'));
   }
 
+  async function saveCustomMusicFile(file) {
+    if (!file || !file.type.startsWith('audio/')) {
+      throw new Error('Selecione um arquivo de áudio (.mp3, .wav, .m4a, .ogg) para a música de fundo.');
+    }
+    const record = {
+      key: 'bgm',
+      name: file.name,
+      mimeType: file.type,
+      size: file.size,
+      blob: file,
+      updatedAt: Date.now()
+    };
+    await txStore(STORE_ASSETS, 'readwrite', (store) => store.put(record));
+    return record;
+  }
+
+  async function getCustomMusic() {
+    return txStore(STORE_ASSETS, 'readonly', (store) => store.get('bgm'));
+  }
+
+  async function deleteCustomMusic() {
+    await txStore(STORE_ASSETS, 'readwrite', (store) => store.delete('bgm'));
+  }
+
   // Gera 4 fundos verticais estéticos 1080x1920 para teste imediato
   async function generateSampleBackgrounds() {
     const presets = [
@@ -302,6 +326,10 @@
     subtitleOutline: 14,
     showSafeZones: false,
 
+    // Música de Fundo (Trilha Suave)
+    musicTrack: 'aesthetic-snowfall', // none | aesthetic-snowfall | piano-emocional | lofi-suave | suspense-dark | motivacional | custom
+    musicVolume: 18,                  // 0 a 50 (%)
+
     // Partes (Parte 1, 2 ou 3)
     partMode: 'single',         // 'single' | 'split-2' | 'split-3' | 'manual'
     manualPartNumber: 1,        // 1 | 2 | 3
@@ -350,6 +378,9 @@
     saveLogoFile,
     getLogo,
     deleteLogo,
+    saveCustomMusicFile,
+    getCustomMusic,
+    deleteCustomMusic,
     generateSampleBackgrounds
   };
 })();

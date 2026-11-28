@@ -2,11 +2,12 @@
  * TikTok Auto-Video Studio — Main UI & Playback Controller
  */
 (function () {
-  const { StudioDB, StudioTTS, StudioRenderer } = window;
+  const { StudioDB, StudioTTS, StudioMusic, StudioRenderer } = window;
 
   let prefs = StudioDB.loadPrefs();
   let backgrounds = [];
   let logoRecord = null;
+  let customMusicRecord = null;
   let uploadedAudioFile = null;
 
   // Estado do projeto montado atual
@@ -22,6 +23,8 @@
   // Controles de reprodução do preview
   let previewRafId = null;
   let previewAudioSource = null;
+  let previewMusicCtrl = null;
+  let testMusicCtrl = null;
   let previewAudioStartCtx = 0;
   let previewAudioOffset = 0;
   let previewWebSpeechCtrl = null;
@@ -85,6 +88,15 @@
   const speedRange = $('speed-range');
   const speedVal = $('speed-val');
   const speedPresets = $('speed-presets');
+  const musicTrackSelect = $('music-track-select');
+  const testMusicBtn = $('test-music-btn');
+  const customMusicBox = $('custom-music-box');
+  const uploadMusicBtn = $('upload-music-btn');
+  const removeMusicBtn = $('remove-music-btn');
+  const musicFileInput = $('music-file-input');
+  const customMusicName = $('custom-music-name');
+  const musicVolRange = $('music-vol-range');
+  const musicVolVal = $('music-vol-val');
   const chunkPresets = $('chunk-presets');
   const highlightSwatches = $('highlight-swatches');
   const highlightColorPicker = $('highlight-color-picker');
@@ -230,6 +242,12 @@
     speedPresets.querySelectorAll('.preset-chip').forEach((c) => {
       c.classList.toggle('active', Math.abs(Number(c.dataset.speed) - Number(prefs.speechSpeed)) < 0.01);
     });
+
+    musicTrackSelect.value = prefs.musicTrack || 'aesthetic-snowfall';
+    customMusicBox.classList.toggle('active', musicTrackSelect.value === 'custom');
+    const mVol = Number(prefs.musicVolume ?? 18);
+    musicVolRange.value = mVol;
+    musicVolVal.textContent = `${mVol}%`;
 
     chunkPresets.querySelectorAll('.preset-chip').forEach((c) => {
       c.classList.toggle('active', Number(c.dataset.chunk) === Number(prefs.wordsPerChunk));
@@ -682,6 +700,15 @@
       try { previewAudioSource.onended = null; previewAudioSource.stop(); } catch {}
       previewAudioSource = null;
     }
+    if (previewMusicCtrl) {
+      previewMusicCtrl.stop();
+      previewMusicCtrl = null;
+    }
+    if (testMusicCtrl) {
+      testMusicCtrl.stop();
+      testMusicCtrl = null;
+      if (testMusicBtn) testMusicBtn.textContent = '🔊 Ouvir Trilha';
+    }
     if (previewWebSpeechCtrl) {
       previewWebSpeechCtrl.stop();
       previewWebSpeechCtrl = null;
@@ -700,6 +727,23 @@
     if (loadedAssets) {
       if (fromSec <= 0.05) loadedAssets.resetVideos();
       loadedAssets.playVideos();
+    }
+
+    // Inicia música de fundo suave no preview (se habilitada)
+    const bgmVol = Math.max(0, Math.min(0.6, (Number(prefs.musicVolume) || 0) / 100));
+    if (StudioMusic && bgmVol > 0 && prefs.musicTrack !== 'none') {
+      try {
+        const audioCtx = StudioTTS.getAudioContext();
+        if (audioCtx.state === 'suspended') await audioCtx.resume();
+        const musicBuf = await StudioMusic.getMusicBuffer(prefs, customMusicRecord);
+        if (isPlaying && musicBuf) {
+          previewMusicCtrl = StudioMusic.startMusicLayer(audioCtx, audioCtx.destination, musicBuf, {
+            volume: bgmVol,
+            offsetSec: fromSec,
+            totalDuration: Math.max(1, currentTrack.totalDuration - fromSec)
+          });
+        }
+      } catch {}
     }
 
     if (currentTrack.mode === 'audio-buffer' && currentTrack.audioBuffer) {
@@ -824,11 +868,16 @@
     setProgress(1, `Renderizando vídeo 1080×1920${badge ? ' (' + badge + ')' : ''} em tempo real (não feche esta aba)...`);
 
     try {
+      const musicBuffer = StudioMusic && prefs.musicTrack !== 'none' && (Number(prefs.musicVolume) || 0) > 0
+        ? await StudioMusic.getMusicBuffer(prefs, customMusicRecord)
+        : null;
+
       const result = await StudioRenderer.exportVideo({
         canvas,
         track: currentTrack,
         assets: loadedAssets,
         prefs,
+        musicBuffer,
         partBadgeText: badge,
         captureTabAudio,
         signal: exportAbortCtrl.signal,
@@ -897,6 +946,10 @@
     let completed = 0;
 
     try {
+      const musicBuffer = StudioMusic && prefs.musicTrack !== 'none' && (Number(prefs.musicVolume) || 0) > 0
+        ? await StudioMusic.getMusicBuffer(prefs, customMusicRecord)
+        : null;
+
       for (let i = 0; i < count; i++) {
         if (exportAbortCtrl.signal.aborted) break;
         const partScript = (parts[i] || '').trim();
@@ -921,6 +974,7 @@
           track,
           assets: loadedAssets,
           prefs,
+          musicBuffer,
           partBadgeText: badge,
           captureTabAudio: false,
           signal: exportAbortCtrl.signal,
@@ -1264,6 +1318,103 @@
     if (!isPlaying) drawStaticPreview();
   });
 
+  // Música de Fundo Suave
+  function renderCustomMusicUI() {
+    if (!customMusicRecord) {
+      customMusicName.textContent = 'Nenhuma música própria salva ainda.';
+      removeMusicBtn.disabled = true;
+    } else {
+      customMusicName.textContent = `Salva: ${customMusicRecord.name} (${formatBytes(customMusicRecord.size)})`;
+      removeMusicBtn.disabled = false;
+    }
+  }
+
+  musicTrackSelect.addEventListener('change', () => {
+    prefs.musicTrack = musicTrackSelect.value;
+    customMusicBox.classList.toggle('active', prefs.musicTrack === 'custom');
+    StudioDB.savePrefs(prefs);
+    if (testMusicCtrl) {
+      testMusicCtrl.stop();
+      testMusicCtrl = null;
+      testMusicBtn.textContent = '🔊 Ouvir Trilha';
+    }
+  });
+
+  musicVolRange.addEventListener('input', () => {
+    prefs.musicVolume = Number(musicVolRange.value);
+    musicVolVal.textContent = `${prefs.musicVolume}%`;
+    StudioDB.savePrefs(prefs);
+  });
+
+  uploadMusicBtn.addEventListener('click', () => musicFileInput.click());
+  musicFileInput.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      customMusicRecord = await StudioDB.saveCustomMusicFile(file);
+      prefs.musicTrack = 'custom';
+      musicTrackSelect.value = 'custom';
+      customMusicBox.classList.add('active');
+      StudioDB.savePrefs(prefs);
+      renderCustomMusicUI();
+      showToast('Música de fundo salva! Será aplicada automaticamente nos vídeos.');
+    } catch (err) {
+      showToast(err.message);
+    }
+    musicFileInput.value = '';
+  });
+
+  removeMusicBtn.addEventListener('click', async () => {
+    await StudioDB.deleteCustomMusic();
+    customMusicRecord = null;
+    renderCustomMusicUI();
+    showToast('Música própria removida.');
+  });
+
+  testMusicBtn.addEventListener('click', async () => {
+    if (testMusicCtrl) {
+      testMusicCtrl.stop();
+      testMusicCtrl = null;
+      testMusicBtn.textContent = '🔊 Ouvir Trilha';
+      return;
+    }
+    if (prefs.musicTrack === 'none') {
+      showToast('Selecione um estilo de trilha primeiro!');
+      return;
+    }
+    if (prefs.musicTrack === 'custom' && !customMusicRecord) {
+      showToast('Suba uma música MP3/WAV primeiro!');
+      return;
+    }
+    testMusicBtn.disabled = true;
+    testMusicBtn.textContent = 'Carregando...';
+    try {
+      const audioCtx = StudioTTS.getAudioContext();
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      const buf = await StudioMusic.getMusicBuffer(prefs, customMusicRecord);
+      if (buf) {
+        testMusicCtrl = StudioMusic.startMusicLayer(audioCtx, audioCtx.destination, buf, {
+          volume: Math.max(0.25, (Number(prefs.musicVolume) || 18) / 100),
+          offsetSec: 0,
+          totalDuration: 12
+        });
+        testMusicBtn.textContent = '⏹ Parar Trilha';
+        setTimeout(() => {
+          if (testMusicCtrl) {
+            testMusicCtrl.stop();
+            testMusicCtrl = null;
+            testMusicBtn.textContent = '🔊 Ouvir Trilha';
+          }
+        }, 12200);
+      }
+    } catch (err) {
+      showToast('Erro ao tocar trilha: ' + err.message);
+      testMusicBtn.textContent = '🔊 Ouvir Trilha';
+    } finally {
+      testMusicBtn.disabled = false;
+    }
+  });
+
   // Partes (Parte 1 / 2 / 3)
   partModePresets.querySelectorAll('.preset-chip').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1449,6 +1600,7 @@
     try {
       backgrounds = await StudioDB.getAllBackgrounds();
       logoRecord = await StudioDB.getLogo();
+      customMusicRecord = await StudioDB.getCustomMusic();
     } catch (err) {
       console.error('Erro ao abrir IndexedDB:', err);
       showToast('Aviso: armazenamento local indisponível neste modo.');
@@ -1456,6 +1608,7 @@
 
     renderBackgroundGallery();
     renderLogoPreview();
+    renderCustomMusicUI();
     await reloadVisualAssets();
     drawStaticPreview();
     checkPublicUrl();

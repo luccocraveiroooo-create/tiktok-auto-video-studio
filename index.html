@@ -330,6 +330,46 @@
 
           <div class="config-card">
             <div class="card-head">
+              <span class="card-title">🎵 Música de Fundo Suave</span>
+              <button class="btn btn-sm" id="test-music-btn" type="button">🔊 Ouvir Trilha</button>
+            </div>
+            <p class="card-sub">
+              Mixada automaticamente baixinha atrás da voz (com fade-in e fade-out suave) — 100% livre de direitos autorais!
+            </p>
+
+            <div class="field">
+              <label for="music-track-select">Estilo da Trilha</label>
+              <select id="music-track-select">
+                <option value="aesthetic-snowfall">✨ Estético / Sonho (Estilo Snowfall — Viral TikTok)</option>
+                <option value="piano-emocional">🎹 Piano Emocional (Histórias & Relatos)</option>
+                <option value="lofi-suave">🌙 Lo-Fi Chill Suave (Dicas & Curiosidades)</option>
+                <option value="suspense-dark">🔮 Mistério / Suspense (Canal Dark)</option>
+                <option value="motivacional">🚀 Motivacional / Inspirador</option>
+                <option value="custom">📂 Minha Música Salva (.mp3 / .wav)</option>
+                <option value="none">🔇 Sem música de fundo</option>
+              </select>
+            </div>
+
+            <div class="provider-box" id="custom-music-box">
+              <div style="display:flex; gap:8px;">
+                <button class="btn btn-sm" id="upload-music-btn" type="button" style="flex:1;">📤 Subir Música (.mp3 / .wav)</button>
+                <button class="btn btn-sm" id="remove-music-btn" type="button" disabled>Remover</button>
+              </div>
+              <input type="file" id="music-file-input" accept="audio/*" hidden />
+              <div class="card-sub" id="custom-music-name">Nenhuma música própria salva ainda.</div>
+            </div>
+
+            <div class="field">
+              <div class="field-row">
+                <label for="music-vol-range">Volume da Música (ideal: 12% a 20%)</label>
+                <span class="val-pill" id="music-vol-val">18%</span>
+              </div>
+              <input type="range" id="music-vol-range" min="0" max="50" step="1" value="18" />
+            </div>
+          </div>
+
+          <div class="config-card">
+            <div class="card-head">
               <span class="card-title">Legendas Dinâmicas (Estilo TikTok)</span>
             </div>
 
@@ -565,6 +605,7 @@
 
   <script src="db.js"></script>
   <script src="tts.js"></script>
+  <script src="music.js"></script>
   <script src="renderer.js"></script>
   <script src="app.js"></script>
 </body>

@@ -541,6 +541,7 @@
     track,
     assets,
     prefs,
+    musicBuffer = null,
     partBadgeText = '',
     captureTabAudio = false,
     onProgress,
@@ -559,6 +560,8 @@
 
     let displayStream = null;
     let audioSourceNode = null;
+    let musicLayerCtrl = null;
+    let exportAudioDest = null;
     let webSpeechCtrl = null;
     let recorder = null;
     let rafId = null;
@@ -568,15 +571,14 @@
     const canvasStream = canvas.captureStream(30);
     canvasStream.getVideoTracks().forEach((t) => combinedStream.addTrack(t));
 
-    // Configura faixa de áudio conforme o modo
+    // Configura faixa de áudio (Voz + Trilha de Fundo Suave mixadas!)
     if (track.mode === 'audio-buffer' && track.audioBuffer) {
-      const dest = audioCtx.createMediaStreamDestination();
+      exportAudioDest = audioCtx.createMediaStreamDestination();
       audioSourceNode = audioCtx.createBufferSource();
       audioSourceNode.buffer = track.audioBuffer;
       audioSourceNode.playbackRate.value = track.playbackRate || 1.0;
-      audioSourceNode.connect(dest);
-      // Também permite ouvir discretamente (ou mudo via gain=0.15? Melhor deixar mudo ou baixo para não incomodar, mas dest recebe 100% do volume!)
-      dest.stream.getAudioTracks().forEach((t) => combinedStream.addTrack(t));
+      audioSourceNode.connect(exportAudioDest);
+      exportAudioDest.stream.getAudioTracks().forEach((t) => combinedStream.addTrack(t));
     } else if (track.mode === 'webspeech' && captureTabAudio) {
       try {
         displayStream = await navigator.mediaDevices.getDisplayMedia({
@@ -598,6 +600,9 @@
         if (displayStream) displayStream.getTracks().forEach((t) => t.stop());
         throw err;
       }
+    } else if (musicBuffer && window.StudioMusic && (Number(prefs.musicVolume) || 0) > 0) {
+      exportAudioDest = audioCtx.createMediaStreamDestination();
+      exportAudioDest.stream.getAudioTracks().forEach((t) => combinedStream.addTrack(t));
     }
 
     const recOptions = {
@@ -619,6 +624,10 @@
       if (audioSourceNode) {
         try { audioSourceNode.stop(); } catch {}
         audioSourceNode = null;
+      }
+      if (musicLayerCtrl) {
+        musicLayerCtrl.stop();
+        musicLayerCtrl = null;
       }
       if (assets) assets.pauseVideos();
       canvasStream.getTracks().forEach((t) => t.stop());
@@ -700,6 +709,19 @@
       startPerf = performance.now();
       startAudioTime = audioCtx.currentTime;
       recorder.start(250);
+
+      // Dispara música de fundo suave mixada junto com a narração (com Fade-In e Fade-Out!)
+      const bgmVol = Math.max(0, Math.min(0.6, (Number(prefs.musicVolume) || 0) / 100));
+      if (musicBuffer && window.StudioMusic && bgmVol > 0) {
+        const musicTarget = exportAudioDest || (track.mode === 'webspeech' && captureTabAudio ? audioCtx.destination : null);
+        if (musicTarget) {
+          musicLayerCtrl = window.StudioMusic.startMusicLayer(audioCtx, musicTarget, musicBuffer, {
+            volume: bgmVol,
+            offsetSec: 0,
+            totalDuration: track.totalDuration
+          });
+        }
+      }
 
       // Dispara áudio conforme o modo
       if (track.mode === 'audio-buffer' && audioSourceNode) {
