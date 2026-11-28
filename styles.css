@@ -900,6 +900,30 @@ input[type="range"] {
   display: flex;
 }
 
+.batch-log-list {
+  background: #090b12;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 165px;
+  overflow-y: auto;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.batch-log-item.done {
+  color: #4ade80;
+  font-weight: 600;
+}
+
+.batch-log-item.running {
+  color: var(--tiktok-cyan);
+  font-weight: 600;
+}
+
 /* Preview Column (9:16 Vertical Phone Mockup) */
 .preview-column {
   display: flex;

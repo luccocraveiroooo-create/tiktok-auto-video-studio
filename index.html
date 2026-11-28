@@ -132,7 +132,10 @@
           <div class="config-card">
             <div class="card-head">
               <span class="card-title">Logo Fixa (Marca d'Água)</span>
-              <button class="btn btn-sm" id="remove-logo-btn" disabled>Remover</button>
+              <div style="display:flex; gap:5px;">
+                <button class="btn btn-sm" id="restore-default-logo-btn" title="Restaurar logo oficial Sedector">🔄 Sedector</button>
+                <button class="btn btn-sm" id="remove-logo-btn" disabled>Remover</button>
+              </div>
             </div>
             <p class="card-sub">
               Suba sua logo (de preferência PNG com fundo transparente). Ela será aplicada automaticamente em todos os vídeos.
@@ -472,6 +475,7 @@
               <span class="stat-chip" id="stat-words">0 palavras</span>
               <span class="stat-chip" id="stat-chunks">0 blocos</span>
               <span class="stat-chip" id="stat-duration">Duração est.: 00:00</span>
+              <span class="stat-chip" id="stat-batch-count" style="display:none; border-color:rgba(37,244,238,0.55); color:var(--tiktok-cyan); font-weight:700;">📦 0 roteiros no lote</span>
             </div>
             <span id="active-provider-label" style="color:var(--tiktok-cyan); font-weight:600;">✨ Voz Neural Realista</span>
           </div>
@@ -535,8 +539,11 @@
           </div>
 
           <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:4px;">
-            <button class="btn btn-cyan btn-giant" id="export-video-btn" disabled style="flex:1;">
+            <button class="btn btn-cyan btn-giant" id="export-video-btn" disabled style="flex:1; min-width:210px;">
               ⬇️ Gerar e Baixar Vídeo (MP4 / WebM)
+            </button>
+            <button class="btn btn-primary" id="batch-export-btn" style="padding:12px 18px; font-family:var(--font-display); font-weight:800; border-radius:12px;" title="Lê vários roteiros separados por --- e baixa cada vídeo em sequência (troca de fundo a cada 4s)">
+              🚀 Gerar em Lote (---)
             </button>
             <button class="btn btn-primary" id="export-all-parts-btn" style="display:none; padding:12px 16px; font-weight:800;">
               📦 Baixar Todas as Partes
@@ -545,6 +552,8 @@
               ✕ Cancelar
             </button>
           </div>
+
+          <div id="batch-log-list" class="batch-log-list" style="display:none;"></div>
 
           <div class="export-ready-box" id="export-ready-box">
             <div>

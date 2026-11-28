@@ -294,20 +294,21 @@
     // Fundo
     enabledPresetBgs: ['rain-bokeh', 'nebula-stars', 'golden-embers', 'aurora-silk', 'luxury-gold', 'cyber-highway'],
     bgMode: 'cycle-random', // 'single-random' | 'cycle-random'
-    bgSwitchInterval: 5,    // segundos por cena
+    bgSwitchInterval: 4,    // segundos por cena (padrão 4s)
     kenBurnsStrength: 0.14, // 0 a 0.25
-    overlayOpacity: 0.48,   // 0 a 0.85
+    overlayOpacity: 0.44,   // 0 a 0.85
 
     // Logo
     logoPosition: 'top-center', // top-left, top-center, top-right, bottom-left, bottom-center, bottom-right
     logoSize: 22,               // % da largura (1080px)
-    logoOpacity: 90,            // 10 a 100
+    logoOpacity: 95,            // 10 a 100
+    logoUserRemoved: false,
 
     // Voz / TTS
     ttsProvider: 'neural-free', // neural-free | webspeech | elevenlabs | openai | google | audio-file
     neuralVoice: 'pt-BR-AntonioNeural',
     neuralPitch: 0,
-    speechSpeed: 1.1,
+    speechSpeed: 1.0,
     webSpeechVoiceURI: '',
     elevenApiKey: '',
     elevenVoiceId: 'pNInz6obpgDQGcFmaJgB', // Adam (multilingual)

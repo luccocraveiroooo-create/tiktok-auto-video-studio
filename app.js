@@ -61,6 +61,7 @@
   const logoPreviewDims = $('logo-preview-dims');
   const uploadLogoBtn = $('upload-logo-btn');
   const logoFileInput = $('logo-file-input');
+  const restoreDefaultLogoBtn = $('restore-default-logo-btn');
   const removeLogoBtn = $('remove-logo-btn');
   const logoPosGrid = $('logo-pos-grid');
   const logoSizeRange = $('logo-size-range');
@@ -118,6 +119,7 @@
   const statWords = $('stat-words');
   const statChunks = $('stat-chunks');
   const statDuration = $('stat-duration');
+  const statBatchCount = $('stat-batch-count');
   const activeProviderLabel = $('active-provider-label');
 
   const buildVideoBtn = $('build-video-btn');
@@ -126,8 +128,10 @@
   const renderPctText = $('render-pct-text');
   const renderProgressFill = $('render-progress-fill');
   const exportVideoBtn = $('export-video-btn');
+  const batchExportBtn = $('batch-export-btn');
   const exportAllPartsBtn = $('export-all-parts-btn');
   const cancelExportBtn = $('cancel-export-btn');
+  const batchLogList = $('batch-log-list');
   const exportReadyBox = $('export-ready-box');
   const exportFileMeta = $('export-file-meta');
   const redownloadBtn = $('redownload-btn');
@@ -601,17 +605,172 @@
     }
   }
 
+  // ==================== MODO LOTE (ROTEIROS SEPARADOS POR ---) ====================
+  function parseBatchScripts(rawText) {
+    return String(rawText || '')
+      .split(/\r?\n\s*---\s*\r?\n|^---\s*\r?\n|\r?\n\s*---$/m)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  function updateBatchIndicator() {
+    const scripts = parseBatchScripts(scriptInput.value);
+    if (scripts.length >= 2) {
+      statBatchCount.style.display = 'inline-flex';
+      statBatchCount.textContent = `📦 Lote: ${scripts.length} roteiros (---)`;
+      batchExportBtn.textContent = `🚀 Gerar em Lote (${scripts.length} vídeos)`;
+    } else {
+      statBatchCount.style.display = 'none';
+      batchExportBtn.textContent = '🚀 Gerar em Lote (---)';
+    }
+  }
+
+  async function runBatchExportScripts() {
+    if (isExporting) return;
+    const scripts = parseBatchScripts(scriptInput.value);
+    if (scripts.length === 0) {
+      showToast('Cole seus roteiros separados por --- primeiro!');
+      scriptInput.focus();
+      return;
+    }
+    if (prefs.ttsProvider === 'webspeech') {
+      showToast('Use a ✨ Voz Neural Realista para gerar vídeos em lote com áudio embutido!');
+      return;
+    }
+
+    // Garante alternância automática dos fundos a cada 4 segundos durante o lote
+    prefs.bgMode = 'cycle-random';
+    prefs.bgSwitchInterval = 4;
+    bgModeSelect.value = 'cycle-random';
+    bgIntervalField.style.display = 'flex';
+    bgIntervalRange.value = 4;
+    bgIntervalVal.textContent = '4s';
+    StudioDB.savePrefs(prefs);
+
+    stopPreview();
+    isExporting = true;
+    exportAbortCtrl = new AbortController();
+    buildVideoBtn.disabled = true;
+    exportVideoBtn.disabled = true;
+    batchExportBtn.disabled = true;
+    exportAllPartsBtn.disabled = true;
+    playPauseBtn.disabled = true;
+    restartPreviewBtn.disabled = true;
+    previewSeekRange.disabled = true;
+    cancelExportBtn.style.display = 'inline-flex';
+    recIndicator.classList.add('visible');
+    exportReadyBox.classList.remove('visible');
+
+    batchLogList.style.display = 'flex';
+    batchLogList.innerHTML = '';
+
+    const logEls = scripts.map((_, idx) => {
+      const div = document.createElement('div');
+      div.className = 'batch-log-item';
+      div.textContent = `⏳ Vídeo ${String(idx + 1).padStart(2, '0')}/${scripts.length} — Na fila`;
+      batchLogList.appendChild(div);
+      return div;
+    });
+
+    let completed = 0;
+    const totalCount = scripts.length;
+
+    try {
+      const musicBuffer = StudioMusic && prefs.musicTrack !== 'none' && (Number(prefs.musicVolume) || 0) > 0
+        ? await StudioMusic.getMusicBuffer(prefs, customMusicRecord)
+        : null;
+
+      for (let i = 0; i < totalCount; i++) {
+        if (exportAbortCtrl.signal.aborted) break;
+        const script = scripts[i];
+        const numStr = String(i + 1).padStart(2, '0');
+        logEls[i].className = 'batch-log-item running';
+        logEls[i].textContent = `🎙️ Vídeo ${numStr}/${totalCount} — Gerando narração neural e sorteando fundos (4s)...`;
+        setProgress(Math.round((i / totalCount) * 100), `Lote ${numStr}/${totalCount}: Gerando narração neural...`);
+
+        await reloadVisualAssets();
+        const track = await StudioTTS.prepareNarration({
+          script,
+          prefs,
+          uploadedAudioFile,
+          onStatus: (msg) => {
+            setProgress(Math.round(((i + 0.12) / totalCount) * 100), `Lote ${numStr}/${totalCount}: ${msg}`);
+          }
+        });
+        currentTrack = track;
+
+        const result = await StudioRenderer.exportVideo({
+          canvas,
+          track,
+          assets: loadedAssets,
+          prefs,
+          musicBuffer,
+          partBadgeText: '',
+          captureTabAudio: false,
+          signal: exportAbortCtrl.signal,
+          onProgress: (pct, elapsed, total) => {
+            const globalPct = Math.round(((i + pct / 100) / totalCount) * 100);
+            const msg = `Lote ${numStr}/${totalCount} • Renderizando... ${formatTime(elapsed)} / ${formatTime(Math.max(elapsed, total))}`;
+            setProgress(globalPct, msg);
+            logEls[i].textContent = `🎬 Vídeo ${numStr}/${totalCount} — ${pct}% (${formatTime(elapsed)} / ${formatTime(Math.max(elapsed, total))})`;
+          }
+        });
+
+        const url = URL.createObjectURL(result.blob);
+        const filename = `sedector-video-${numStr}.${result.ext}`;
+        triggerDownload(url, filename);
+        if (lastExportUrl) URL.revokeObjectURL(lastExportUrl);
+        lastExportUrl = url;
+        lastExportFilename = filename;
+        completed++;
+
+        logEls[i].className = 'batch-log-item done';
+        logEls[i].textContent = `✅ Vídeo ${numStr}/${totalCount} baixado — ${filename} (${formatTime(result.duration)} • ${formatBytes(result.blob.size)})`;
+
+        // Pausa breve entre downloads para o navegador registrar cada arquivo corretamente
+        await new Promise((r) => setTimeout(r, 900));
+      }
+
+      if (completed > 0) {
+        exportFileMeta.textContent = `Lote concluído! ${completed}/${totalCount} vídeos baixados com sucesso.`;
+        exportReadyBox.classList.add('visible');
+        setProgress(100, `✅ Lote concluído! ${completed}/${totalCount} vídeos baixados.`);
+        showToast(`Lote concluído! ${completed} vídeo(s) baixado(s)!`);
+      }
+    } catch (err) {
+      console.error(err);
+      setProgress(0, err.message || 'Geração em lote interrompida.');
+      showToast(err.message || 'Geração em lote interrompida.');
+    } finally {
+      isExporting = false;
+      exportAbortCtrl = null;
+      buildVideoBtn.disabled = false;
+      exportVideoBtn.disabled = !currentTrack;
+      batchExportBtn.disabled = false;
+      exportAllPartsBtn.disabled = false;
+      playPauseBtn.disabled = !currentTrack;
+      restartPreviewBtn.disabled = !currentTrack;
+      previewSeekRange.disabled = !currentTrack;
+      cancelExportBtn.style.display = 'none';
+      recIndicator.classList.remove('visible');
+      drawStaticPreview();
+    }
+  }
+
   // ==================== SCRIPT STATS & LIVE STILL PREVIEW ====================
   function getPreviewTimeline() {
     if (currentTrack && currentTrack.timeline) return currentTrack.timeline;
-    const text = getActivePartScript() || 'SEU ROTEIRO APARECE AQUI';
+    const batch = parseBatchScripts(scriptInput.value);
+    const text = (batch.length >= 2 ? batch[0] : getActivePartScript()) || 'SEU ROTEIRO APARECE AQUI';
     const est = StudioTTS.estimateWebSpeechDuration(text, prefs.speechSpeed);
     return StudioTTS.buildTimeline(text, est, prefs.wordsPerChunk);
   }
 
   function updateScriptStats() {
+    updateBatchIndicator();
     renderPartsUI();
-    const text = getActivePartScript();
+    const batch = parseBatchScripts(scriptInput.value);
+    const text = batch.length >= 2 ? batch[0] : getActivePartScript();
     const tokens = StudioTTS.tokenizeScript(text);
     const estSpeech = StudioTTS.estimateWebSpeechDuration(text, prefs.speechSpeed);
     const tl = StudioTTS.buildTimeline(text, estSpeech, prefs.wordsPerChunk);
@@ -1137,12 +1296,34 @@
   });
 
   // Controles de Logo
+  async function loadDefaultChannelLogo(forceSave = false) {
+    try {
+      const res = await fetch('./logo-sedector.png', { cache: 'no-store' });
+      if (!res.ok) return false;
+      const blob = await res.blob();
+      const file = new File([blob], 'logo-sedector.png', { type: 'image/png' });
+      logoRecord = await StudioDB.saveLogoFile(file);
+      prefs.logoUserRemoved = false;
+      StudioDB.savePrefs(prefs);
+      renderLogoPreview();
+      if (forceSave) {
+        await reloadVisualAssets();
+        showToast('Logo oficial Sedector restaurada e salva!');
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   uploadLogoBtn.addEventListener('click', () => logoFileInput.click());
   logoFileInput.addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     try {
       logoRecord = await StudioDB.saveLogoFile(file);
+      prefs.logoUserRemoved = false;
+      StudioDB.savePrefs(prefs);
       renderLogoPreview();
       await reloadVisualAssets();
       showToast('Logo salva! Será aplicada em todos os vídeos.');
@@ -1152,9 +1333,13 @@
     logoFileInput.value = '';
   });
 
+  restoreDefaultLogoBtn.addEventListener('click', () => loadDefaultChannelLogo(true));
+
   removeLogoBtn.addEventListener('click', async () => {
     await StudioDB.deleteLogo();
     logoRecord = null;
+    prefs.logoUserRemoved = true;
+    StudioDB.savePrefs(prefs);
     renderLogoPreview();
     await reloadVisualAssets();
     showToast('Logo removida.');
@@ -1497,6 +1682,7 @@
   });
 
   exportAllPartsBtn.addEventListener('click', runBatchExportAllParts);
+  batchExportBtn.addEventListener('click', runBatchExportScripts);
 
   // Roteiro & Ações Principais
   scriptInput.addEventListener('input', () => {
@@ -1664,6 +1850,11 @@
     } catch (err) {
       console.error('Erro ao abrir IndexedDB:', err);
       showToast('Aviso: armazenamento local indisponível neste modo.');
+    }
+
+    // Pré-carrega automaticamente a logo oficial do canal Sedector se não houver logo salva
+    if (!logoRecord && !prefs.logoUserRemoved) {
+      await loadDefaultChannelLogo(false);
     }
 
     renderPresetBackgrounds();
