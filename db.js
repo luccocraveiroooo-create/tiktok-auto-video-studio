@@ -292,6 +292,7 @@
 
   const DEFAULT_PREFS = {
     // Fundo
+    enabledPresetBgs: ['rain-bokeh', 'nebula-stars', 'golden-embers', 'aurora-silk', 'luxury-gold', 'cyber-highway'],
     bgMode: 'cycle-random', // 'single-random' | 'cycle-random'
     bgSwitchInterval: 5,    // segundos por cena
     kenBurnsStrength: 0.14, // 0 a 0.25

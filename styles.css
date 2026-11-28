@@ -363,6 +363,88 @@ body {
   border-radius: 9px;
 }
 
+/* Pre-defined Animated Video Backgrounds Grid */
+.preset-bg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.preset-bg-card {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid var(--border);
+  background: #080a12;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  text-align: left;
+  padding: 0;
+}
+
+.preset-bg-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-light);
+}
+
+.preset-bg-card.active {
+  border-color: var(--tiktok-cyan);
+  box-shadow: 0 0 14px rgba(37, 244, 238, 0.22);
+}
+
+.preset-bg-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  display: block;
+  opacity: 0.82;
+}
+
+.preset-bg-card.active .preset-bg-thumb {
+  opacity: 1;
+}
+
+.preset-bg-info {
+  padding: 6px 8px;
+  background: rgba(10, 12, 20, 0.92);
+}
+
+.preset-bg-name {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preset-bg-tag {
+  font-size: 0.64rem;
+  color: var(--text-secondary);
+}
+
+.preset-bg-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(8, 9, 15, 0.78);
+  border: 1.5px solid var(--border-light);
+  color: transparent;
+  font-size: 0.68rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+.preset-bg-card.active .preset-bg-check {
+  background: var(--tiktok-cyan);
+  border-color: var(--tiktok-cyan);
+  color: #061017;
+}
+
 /* Logo Preview Box */
 .logo-preview-wrap {
   display: flex;

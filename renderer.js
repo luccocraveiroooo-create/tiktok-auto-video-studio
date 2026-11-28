@@ -90,11 +90,19 @@
   }
 
   /**
-   * Carrega cenas aleatórias da biblioteca + logo fixa em memória para renderização rápida.
+   * Carrega cenas aleatórias (uploads + vídeos animados pré-definidos) + logo fixa em memória.
    */
   async function loadSceneAssets(backgroundRecords, logoRecord, prefs) {
     const loadedScenes = [];
-    const pool = shuffle(backgroundRecords || []);
+    const uploadedItems = (backgroundRecords || []).map((rec) => ({ kind: 'upload', rec }));
+    const presetItems =
+      window.StudioPresetBGs && Array.isArray(prefs.enabledPresetBgs)
+        ? window.StudioPresetBGs.getEnabled(prefs.enabledPresetBgs).map((p) => ({ kind: 'preset', preset: p }))
+        : window.StudioPresetBGs
+        ? window.StudioPresetBGs.getEnabled().map((p) => ({ kind: 'preset', preset: p }))
+        : [];
+
+    const pool = shuffle([...uploadedItems, ...presetItems]);
 
     const selected =
       pool.length === 0
@@ -104,15 +112,26 @@
         : pool.slice(0, Math.min(pool.length, 10));
 
     for (let i = 0; i < selected.length; i++) {
-      const rec = selected[i];
+      const entry = selected[i];
       try {
-        const asset = rec.type === 'video'
-          ? await loadVideoFromBlob(rec.blob)
-          : await loadImageFromBlob(rec.blob);
-        asset.id = rec.id;
-        asset.name = rec.name;
-        asset.motion = makeMotionSpec(i);
-        loadedScenes.push(asset);
+        if (entry.kind === 'preset') {
+          loadedScenes.push({
+            id: entry.preset.id,
+            name: entry.preset.name,
+            type: 'preset-video',
+            draw: entry.preset.draw,
+            motion: makeMotionSpec(i)
+          });
+        } else {
+          const rec = entry.rec;
+          const asset = rec.type === 'video'
+            ? await loadVideoFromBlob(rec.blob)
+            : await loadImageFromBlob(rec.blob);
+          asset.id = rec.id;
+          asset.name = rec.name;
+          asset.motion = makeMotionSpec(i);
+          loadedScenes.push(asset);
+        }
       } catch {}
     }
 
@@ -159,10 +178,38 @@
     };
   }
 
+  let crossfadeCanvas = null;
+  function getCrossfadeCanvas() {
+    if (!crossfadeCanvas) {
+      crossfadeCanvas = document.createElement('canvas');
+      crossfadeCanvas.width = WIDTH;
+      crossfadeCanvas.height = HEIGHT;
+    }
+    return crossfadeCanvas;
+  }
+
   /**
-   * Desenha uma imagem ou vídeo em modo cover (1080x1920) com efeito Ken Burns suave.
+   * Desenha uma imagem, vídeo enviado ou vídeo animado pré-definido em 1080x1920.
    */
-  function drawMediaKenBurns(ctx, media, sceneProgress, strength, alpha) {
+  function drawMediaKenBurns(ctx, media, sceneProgress, strength, alpha, timeSec = 0) {
+    if (media.type === 'preset-video' && typeof media.draw === 'function') {
+      if (alpha >= 0.99) {
+        ctx.save();
+        media.draw(ctx, WIDTH, HEIGHT, timeSec);
+        ctx.restore();
+      } else {
+        const off = getCrossfadeCanvas();
+        const offCtx = off.getContext('2d');
+        offCtx.clearRect(0, 0, WIDTH, HEIGHT);
+        media.draw(offCtx, WIDTH, HEIGHT, timeSec);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        ctx.drawImage(off, 0, 0);
+        ctx.restore();
+      }
+      return;
+    }
+
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
 
@@ -485,7 +532,7 @@
     } else if (scenes.length === 1 || prefs.bgMode === 'single-random') {
       const sceneDur = Math.max(2, totalDuration || 10);
       const progress = (timeSec % sceneDur) / sceneDur;
-      drawMediaKenBurns(ctx, scenes[0], progress, prefs.kenBurnsStrength, 1);
+      drawMediaKenBurns(ctx, scenes[0], progress, prefs.kenBurnsStrength, 1, timeSec);
     } else {
       const interval = Math.max(2, Number(prefs.bgSwitchInterval) || 5);
       const rawIdx = Math.floor(timeSec / interval);
@@ -493,14 +540,14 @@
       const localTime = timeSec - rawIdx * interval;
       const progress = localTime / interval;
 
-      drawMediaKenBurns(ctx, scenes[sceneIdx], progress, prefs.kenBurnsStrength, 1);
+      drawMediaKenBurns(ctx, scenes[sceneIdx], progress, prefs.kenBurnsStrength, 1, timeSec);
 
       // Crossfade suave no final da cena para a próxima
       const timeLeft = interval - localTime;
       if (timeLeft < CROSSFADE_SEC) {
         const nextIdx = (sceneIdx + 1) % scenes.length;
         const fadeAlpha = 1 - timeLeft / CROSSFADE_SEC;
-        drawMediaKenBurns(ctx, scenes[nextIdx], 0.02 * fadeAlpha, prefs.kenBurnsStrength, fadeAlpha);
+        drawMediaKenBurns(ctx, scenes[nextIdx], 0.02 * fadeAlpha, prefs.kenBurnsStrength, fadeAlpha, timeSec);
       }
     }
 

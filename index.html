@@ -52,14 +52,28 @@
         <section class="tab-pane active" id="pane-backgrounds">
           <div class="config-card">
             <div class="card-head">
-              <span class="card-title">Biblioteca de Fundos</span>
-              <div style="display:flex; gap:6px;">
-                <button class="btn btn-sm" id="gen-samples-btn" title="Gerar 4 fundos 9:16 prontos para testar">✨ 4 Prontos</button>
-                <button class="btn btn-sm" id="clear-bg-btn" title="Apagar todos os fundos">Limpar</button>
+              <span class="card-title">🎬 Vídeos de Fundo Prontos (Animados)</span>
+              <div style="display:flex; gap:5px;">
+                <button class="btn btn-sm" id="presets-all-btn" type="button">Todos</button>
+                <button class="btn btn-sm" id="presets-none-btn" type="button">Nenhum</button>
               </div>
             </div>
             <p class="card-sub">
-              Suba várias imagens ou vídeos curtos uma única vez. Eles ficam salvos automaticamente no navegador.
+              Clique para ativar ou desativar. Os marcados entram automaticamente em movimento (60fps) no seu vídeo!
+            </p>
+            <div class="preset-bg-grid" id="preset-bg-grid"></div>
+          </div>
+
+          <div class="config-card">
+            <div class="card-head">
+              <span class="card-title">Meus Fundos Enviados (Opcional)</span>
+              <div style="display:flex; gap:6px;">
+                <button class="btn btn-sm" id="gen-samples-btn" title="Gerar 4 imagens extras">+ 4 Fotos</button>
+                <button class="btn btn-sm" id="clear-bg-btn" title="Apagar seus envios">Limpar</button>
+              </div>
+            </div>
+            <p class="card-sub">
+              Quer usar seus próprios vídeos MP4 ou imagens? Arraste abaixo que ficam salvos automaticamente no navegador.
             </p>
 
             <div class="dropzone" id="bg-dropzone">
@@ -606,6 +620,7 @@
   <script src="db.js"></script>
   <script src="tts.js"></script>
   <script src="music.js"></script>
+  <script src="presets-bg.js"></script>
   <script src="renderer.js"></script>
   <script src="app.js"></script>
 </body>

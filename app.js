@@ -38,6 +38,9 @@
 
   const storageStatusText = $('storage-status-text');
   const bgCountBadge = $('bg-count-badge');
+  const presetBgGrid = $('preset-bg-grid');
+  const presetsAllBtn = $('presets-all-btn');
+  const presetsNoneBtn = $('presets-none-btn');
   const bgDropzone = $('bg-dropzone');
   const bgFileInput = $('bg-file-input');
   const bgGallery = $('bg-gallery');
@@ -180,10 +183,50 @@
     if (text !== undefined) renderStatusText.textContent = text;
   }
 
+  function getEnabledPresetCount() {
+    if (!window.StudioPresetBGs) return 0;
+    return window.StudioPresetBGs.getEnabled(prefs.enabledPresetBgs).length;
+  }
+
   function updateStorageBadge() {
-    bgCountBadge.textContent = backgrounds.length;
+    const presetCount = getEnabledPresetCount();
+    const total = backgrounds.length + presetCount;
+    bgCountBadge.textContent = total;
     const logoText = logoRecord ? 'Logo salva' : 'Sem logo';
-    storageStatusText.textContent = `${backgrounds.length} fundo(s) • ${logoText} (salvos localmente)`;
+    storageStatusText.textContent = `${total} fundo(s) ativo(s) • ${logoText}`;
+  }
+
+  function renderPresetBackgrounds() {
+    if (!presetBgGrid || !window.StudioPresetBGs) return;
+    const all = window.StudioPresetBGs.getAll();
+    const enabledSet = new Set(Array.isArray(prefs.enabledPresetBgs) ? prefs.enabledPresetBgs : window.StudioPresetBGs.getDefaultIds());
+    presetBgGrid.innerHTML = '';
+
+    all.forEach((p) => {
+      const isOn = enabledSet.has(p.id);
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'preset-bg-card' + (isOn ? ' active' : '');
+      card.innerHTML = `
+        <img class="preset-bg-thumb" src="${window.StudioPresetBGs.getThumbnail(p)}" alt="${p.name}" />
+        <span class="preset-bg-check">✓</span>
+        <div class="preset-bg-info">
+          <div class="preset-bg-name">${p.name}</div>
+          <div class="preset-bg-tag">${p.tag} • 60fps</div>
+        </div>
+      `;
+      card.addEventListener('click', async () => {
+        if (enabledSet.has(p.id)) enabledSet.delete(p.id);
+        else enabledSet.add(p.id);
+        prefs.enabledPresetBgs = Array.from(enabledSet);
+        StudioDB.savePrefs(prefs);
+        renderPresetBackgrounds();
+        updateStorageBadge();
+        await reloadVisualAssets();
+      });
+      presetBgGrid.appendChild(card);
+    });
+    updateStorageBadge();
   }
 
   // ==================== TABS ====================
@@ -1483,13 +1526,30 @@
 
   buildVideoBtn.addEventListener('click', () => buildVideo(true));
 
+  presetsAllBtn.addEventListener('click', async () => {
+    if (!window.StudioPresetBGs) return;
+    prefs.enabledPresetBgs = window.StudioPresetBGs.getAll().map((p) => p.id);
+    StudioDB.savePrefs(prefs);
+    renderPresetBackgrounds();
+    await reloadVisualAssets();
+    showToast('Todos os 8 vídeos animados ativados!');
+  });
+
+  presetsNoneBtn.addEventListener('click', async () => {
+    prefs.enabledPresetBgs = [];
+    StudioDB.savePrefs(prefs);
+    renderPresetBackgrounds();
+    await reloadVisualAssets();
+    showToast('Fundos prontos desmarcados (usando apenas seus envios).');
+  });
+
   rerollBgBtn.addEventListener('click', async () => {
-    if (backgrounds.length === 0) {
-      showToast('Suba imagens ou clique em "✨ 4 Prontos" na aba Fundos!');
+    if (backgrounds.length + getEnabledPresetCount() === 0) {
+      showToast('Ative algum vídeo pronto ou suba um fundo na aba Fundos!');
       return;
     }
     await reloadVisualAssets();
-    showToast('Novo(s) fundo(s) sorteado(s) da sua biblioteca!');
+    showToast('Novo(s) fundo(s) sorteado(s)!');
   });
 
   // Controles do Player Preview
@@ -1606,6 +1666,7 @@
       showToast('Aviso: armazenamento local indisponível neste modo.');
     }
 
+    renderPresetBackgrounds();
     renderBackgroundGallery();
     renderLogoPreview();
     renderCustomMusicUI();
