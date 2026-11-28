@@ -713,13 +713,16 @@
         });
         currentTrack = track;
 
+        const batchBadge = prefs.partMode === 'manual' ? getActivePartBadge() : '';
+        const batchSuffix = prefs.partMode === 'manual' ? getActivePartFileSuffix() : '';
+
         const result = await StudioRenderer.exportVideo({
           canvas,
           track,
           assets: loadedAssets,
           prefs,
           musicBuffer: videoMusicBuffer,
-          partBadgeText: '',
+          partBadgeText: batchBadge,
           captureTabAudio: false,
           signal: exportAbortCtrl.signal,
           onProgress: (pct, elapsed, total) => {
@@ -731,7 +734,7 @@
         });
 
         const url = URL.createObjectURL(result.blob);
-        const filename = `sedector-video-${numStr}.${result.ext}`;
+        const filename = `sedector-video-${numStr}${batchSuffix}.${result.ext}`;
         triggerDownload(url, filename);
         if (lastExportUrl) URL.revokeObjectURL(lastExportUrl);
         lastExportUrl = url;
