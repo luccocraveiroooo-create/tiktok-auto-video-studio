@@ -50,6 +50,19 @@
     });
   }
 
+  const remoteVideoBlobCache = new Map();
+
+  async function loadVideoFromRemoteUrl(videoUrl) {
+    let blob = remoteVideoBlobCache.get(videoUrl);
+    if (!blob) {
+      const res = await fetch(videoUrl, { mode: 'cors' });
+      if (!res.ok) throw new Error('Falha ao baixar vídeo de fundo (' + res.status + ')');
+      blob = await res.blob();
+      remoteVideoBlobCache.set(videoUrl, blob);
+    }
+    return loadVideoFromBlob(blob);
+  }
+
   function loadVideoFromBlob(blob) {
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(blob);
@@ -67,17 +80,18 @@
           el: video,
           url,
           type: 'video',
-          width: video.videoWidth || 1080,
-          height: video.videoHeight || 1920
+          width: video.videoWidth || 1280,
+          height: video.videoHeight || 720
         });
       };
 
       video.onloadeddata = finish;
+      video.oncanplay = finish;
       video.onerror = () => {
         URL.revokeObjectURL(url);
         reject(new Error('Erro ao carregar vídeo de fundo'));
       };
-      setTimeout(finish, 4000);
+      setTimeout(finish, 6000);
       video.src = url;
     });
   }
@@ -109,19 +123,28 @@
         ? []
         : prefs.bgMode === 'single-random'
         ? [pool[0]]
-        : pool.slice(0, Math.min(pool.length, 10));
+        : pool.slice(0, Math.min(pool.length, 6));
 
-    for (let i = 0; i < selected.length; i++) {
-      const entry = selected[i];
+    // Carrega cenas em paralelo para máxima velocidade
+    const tasks = selected.map(async (entry, i) => {
       try {
         if (entry.kind === 'preset') {
-          loadedScenes.push({
-            id: entry.preset.id,
-            name: entry.preset.name,
-            type: 'preset-video',
-            draw: entry.preset.draw,
-            motion: makeMotionSpec(i)
-          });
+          if (entry.preset.videoUrl) {
+            const asset = await loadVideoFromRemoteUrl(entry.preset.videoUrl);
+            asset.id = entry.preset.id;
+            asset.name = entry.preset.name;
+            asset.motion = makeMotionSpec(i);
+            return asset;
+          }
+          if (typeof entry.preset.draw === 'function') {
+            return {
+              id: entry.preset.id,
+              name: entry.preset.name,
+              type: 'preset-video',
+              draw: entry.preset.draw,
+              motion: makeMotionSpec(i)
+            };
+          }
         } else {
           const rec = entry.rec;
           const asset = rec.type === 'video'
@@ -130,10 +153,18 @@
           asset.id = rec.id;
           asset.name = rec.name;
           asset.motion = makeMotionSpec(i);
-          loadedScenes.push(asset);
+          return asset;
         }
-      } catch {}
-    }
+      } catch (err) {
+        console.warn('Falha ao carregar cena:', entry, err);
+      }
+      return null;
+    });
+
+    const resolved = await Promise.all(tasks);
+    resolved.forEach((item) => {
+      if (item) loadedScenes.push(item);
+    });
 
     let loadedLogo = null;
     if (logoRecord && logoRecord.blob) {
@@ -162,7 +193,7 @@
       resetVideos() {
         loadedScenes.forEach((s) => {
           if (s.type === 'video') {
-            try { s.el.currentTime = 0; } catch {}
+            try { s.el.currentTime = Math.min(0.25, (s.el.duration || 1) * 0.05); } catch {}
           }
         });
       },

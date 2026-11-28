@@ -291,12 +291,21 @@
   }
 
   const DEFAULT_PREFS = {
-    // Fundo
-    enabledPresetBgs: ['rain-bokeh', 'nebula-stars', 'golden-embers', 'aurora-silk', 'luxury-gold', 'cyber-highway'],
+    // Fundo (Vídeos Satisfatórios Reais em HD)
+    enabledPresetBgs: [
+      'sat-ink-swirl',
+      'sat-thick-fluid',
+      'sat-dark-liquid',
+      'sat-paint-mix',
+      'sat-blue-ink',
+      'sat-neon-fluid',
+      'sat-fractal-3d',
+      'sat-neon-tunnel'
+    ],
     bgMode: 'cycle-random', // 'single-random' | 'cycle-random'
     bgSwitchInterval: 4,    // segundos por cena (padrão 4s)
-    kenBurnsStrength: 0.14, // 0 a 0.25
-    overlayOpacity: 0.44,   // 0 a 0.85
+    kenBurnsStrength: 0.08, // leve movimento suave sobre o vídeo real
+    overlayOpacity: 0.28,   // contraste limpo deixando o vídeo satisfatório bem vivo
 
     // Logo
     logoPosition: 'top-center', // top-left, top-center, top-right, bottom-left, bottom-center, bottom-right
@@ -308,7 +317,7 @@
     ttsProvider: 'neural-free', // neural-free | webspeech | elevenlabs | openai | google | audio-file
     neuralVoice: 'pt-BR-AntonioNeural',
     neuralPitch: 0,
-    speechSpeed: 1.0,
+    speechSpeed: 1.25,
     webSpeechVoiceURI: '',
     elevenApiKey: '',
     elevenVoiceId: 'pNInz6obpgDQGcFmaJgB', // Adam (multilingual)
@@ -355,6 +364,15 @@
       ) {
         merged.ttsProvider = 'neural-free';
         localStorage.setItem('tiktok_studio_neural_migrated_v1', '1');
+        savePrefs(merged);
+      }
+      // Migra fundos antigos (canvas) para os novos vídeos satisfatórios reais + velocidade 1.25x
+      if (!localStorage.getItem('tiktok_studio_satisfying_v2')) {
+        merged.enabledPresetBgs = [...DEFAULT_PREFS.enabledPresetBgs];
+        merged.speechSpeed = 1.25;
+        merged.overlayOpacity = 0.28;
+        merged.kenBurnsStrength = 0.08;
+        localStorage.setItem('tiktok_studio_satisfying_v2', '1');
         savePrefs(merged);
       }
       return merged;

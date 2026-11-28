@@ -216,7 +216,7 @@
         <span class="preset-bg-check">✓</span>
         <div class="preset-bg-info">
           <div class="preset-bg-name">${p.name}</div>
-          <div class="preset-bg-tag">${p.tag} • 60fps</div>
+          <div class="preset-bg-tag">${p.tag} • MP4 HD</div>
         </div>
       `;
       card.addEventListener('click', async () => {
