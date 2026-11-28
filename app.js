@@ -675,17 +675,31 @@
     let completed = 0;
     const totalCount = scripts.length;
 
-    try {
-      const musicBuffer = StudioMusic && prefs.musicTrack !== 'none' && (Number(prefs.musicVolume) || 0) > 0
-        ? await StudioMusic.getMusicBuffer(prefs, customMusicRecord)
-        : null;
+    const BATCH_MUSIC_ROTATION = [
+      'aesthetic-snowfall',
+      'suspense-dark',
+      'lofi-suave',
+      'motivacional',
+      'piano-emocional'
+    ];
 
+    try {
       for (let i = 0; i < totalCount; i++) {
         if (exportAbortCtrl.signal.aborted) break;
         const script = scripts[i];
         const numStr = String(i + 1).padStart(2, '0');
+
+        // Varia automaticamente o som de fundo em cada vídeo do lote (se música estiver ativada e não for custom)
+        let videoMusicTrack = prefs.musicTrack;
+        if (prefs.musicTrack !== 'none' && prefs.musicTrack !== 'custom') {
+          videoMusicTrack = BATCH_MUSIC_ROTATION[i % BATCH_MUSIC_ROTATION.length];
+        }
+        const videoMusicBuffer = StudioMusic && videoMusicTrack !== 'none' && (Number(prefs.musicVolume) || 0) > 0
+          ? await StudioMusic.getMusicBuffer({ ...prefs, musicTrack: videoMusicTrack }, customMusicRecord)
+          : null;
+
         logEls[i].className = 'batch-log-item running';
-        logEls[i].textContent = `🎙️ Vídeo ${numStr}/${totalCount} — Gerando narração neural e sorteando fundos (4s)...`;
+        logEls[i].textContent = `🎙️ Vídeo ${numStr}/${totalCount} — Gerando voz + trilha (${videoMusicTrack}) + fundos...`;
         setProgress(Math.round((i / totalCount) * 100), `Lote ${numStr}/${totalCount}: Gerando narração neural...`);
 
         await reloadVisualAssets();
@@ -704,7 +718,7 @@
           track,
           assets: loadedAssets,
           prefs,
-          musicBuffer,
+          musicBuffer: videoMusicBuffer,
           partBadgeText: '',
           captureTabAudio: false,
           signal: exportAbortCtrl.signal,
@@ -725,7 +739,7 @@
         completed++;
 
         logEls[i].className = 'batch-log-item done';
-        logEls[i].textContent = `✅ Vídeo ${numStr}/${totalCount} baixado — ${filename} (${formatTime(result.duration)} • ${formatBytes(result.blob.size)})`;
+        logEls[i].textContent = `✅ Vídeo ${numStr}/${totalCount} baixado — ${filename} (${formatTime(result.duration)} • trilha: ${videoMusicTrack} • ${formatBytes(result.blob.size)})`;
 
         // Pausa breve entre downloads para o navegador registrar cada arquivo corretamente
         await new Promise((r) => setTimeout(r, 900));

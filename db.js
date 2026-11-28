@@ -291,16 +291,16 @@
   }
 
   const DEFAULT_PREFS = {
-    // Fundo (Vídeos Satisfatórios Reais em HD)
+    // Fundo (Jogos 3D / Fantasia RPG / Ação HD)
     enabledPresetBgs: [
-      'sat-ink-swirl',
-      'sat-thick-fluid',
-      'sat-dark-liquid',
-      'sat-paint-mix',
-      'sat-blue-ink',
-      'sat-neon-fluid',
-      'sat-fractal-3d',
-      'sat-neon-tunnel'
+      'game-dragon-1',
+      'game-dragon-2',
+      'game-cyber-city',
+      'game-cyber-world',
+      'game-red-realm',
+      'game-galaxy-city',
+      'game-rollercoaster',
+      'game-parkour'
     ],
     bgMode: 'cycle-random', // 'single-random' | 'cycle-random'
     bgSwitchInterval: 4,    // segundos por cena (padrão 4s)
@@ -366,13 +366,13 @@
         localStorage.setItem('tiktok_studio_neural_migrated_v1', '1');
         savePrefs(merged);
       }
-      // Migra fundos antigos (canvas) para os novos vídeos satisfatórios reais + velocidade 1.25x
-      if (!localStorage.getItem('tiktok_studio_satisfying_v2')) {
+      // Migra fundos para os novos vídeos de Jogos 3D / Fantasia / Ação + velocidade 1.25x
+      if (!localStorage.getItem('tiktok_studio_gaming_v3')) {
         merged.enabledPresetBgs = [...DEFAULT_PREFS.enabledPresetBgs];
         merged.speechSpeed = 1.25;
         merged.overlayOpacity = 0.28;
         merged.kenBurnsStrength = 0.08;
-        localStorage.setItem('tiktok_studio_satisfying_v2', '1');
+        localStorage.setItem('tiktok_studio_gaming_v3', '1');
         savePrefs(merged);
       }
       return merged;

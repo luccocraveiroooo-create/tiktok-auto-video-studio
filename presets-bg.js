@@ -1,14 +1,96 @@
 /**
- * TikTok Auto-Video Studio — 10 Vídeos Satisfatórios Reais em HD (MP4) Pré-Definidos
- * Carregados diretamente em HD com CORS liberado (zero taint no Canvas, zero upload necessário).
+ * TikTok Auto-Video Studio — Vídeos Prontos em HD (Jogos 3D / Fantasia RPG / Ação + Satisfatórios)
+ * Todos carregados diretamente em HD com CORS liberado (zero taint no Canvas).
  */
 (function () {
   const PRESETS = [
+    // === JOGOS 3D / FANTASIA RPG (ESTILO PERFECT WORLD) / AÇÃO ===
+    {
+      id: 'game-dragon-1',
+      name: 'Dragão 3D Sobre Nuvens',
+      tag: 'Fantasia RPG HD',
+      defaultOn: true,
+      videoUrl: 'https://assets.mixkit.co/videos/45223/45223-720.mp4',
+      thumbUrl: 'https://assets.mixkit.co/videos/45223/45223-thumb-360-0.jpg'
+    },
+    {
+      id: 'game-dragon-2',
+      name: 'Voo de Dragão Épico',
+      tag: 'MMORPG / Fantasia',
+      defaultOn: true,
+      videoUrl: 'https://assets.mixkit.co/videos/45224/45224-720.mp4',
+      thumbUrl: 'https://assets.mixkit.co/videos/45224/45224-thumb-360-0.jpg'
+    },
+    {
+      id: 'game-cyber-city',
+      name: 'Explorando Cidade 3D',
+      tag: 'Gameplay 3D HD',
+      defaultOn: true,
+      videoUrl: 'https://assets.mixkit.co/videos/12772/12772-720.mp4',
+      thumbUrl: 'https://assets.mixkit.co/videos/12772/12772-thumb-360-0.jpg'
+    },
+    {
+      id: 'game-cyber-world',
+      name: 'Mundo Aberto Futurista',
+      tag: 'Jogo 3D HD',
+      defaultOn: true,
+      videoUrl: 'https://assets.mixkit.co/videos/12778/12778-720.mp4',
+      thumbUrl: 'https://assets.mixkit.co/videos/12778/12778-thumb-360-0.jpg'
+    },
+    {
+      id: 'game-red-realm',
+      name: 'Reino Flutuante 3D',
+      tag: 'Mundo Virtual HD',
+      defaultOn: true,
+      videoUrl: 'https://assets.mixkit.co/videos/14192/14192-720.mp4',
+      thumbUrl: 'https://assets.mixkit.co/videos/14192/14192-thumb-360-0.jpg'
+    },
+    {
+      id: 'game-galaxy-city',
+      name: 'Cidade Virtual & Galáxia',
+      tag: 'RPG / Sci-Fi HD',
+      defaultOn: true,
+      videoUrl: 'https://assets.mixkit.co/videos/19213/19213-720.mp4',
+      thumbUrl: 'https://assets.mixkit.co/videos/19213/19213-thumb-360-0.jpg'
+    },
+    {
+      id: 'game-rollercoaster',
+      name: 'Montanha-Russa POV',
+      tag: 'Ação / Retenção',
+      defaultOn: true,
+      videoUrl: 'https://assets.mixkit.co/videos/45180/45180-720.mp4',
+      thumbUrl: 'https://assets.mixkit.co/videos/45180/45180-thumb-360-0.jpg'
+    },
+    {
+      id: 'game-parkour',
+      name: 'Parkour Urbano Real',
+      tag: 'Ação / Parkour HD',
+      defaultOn: true,
+      videoUrl: 'https://assets.mixkit.co/videos/21755/21755-720.mp4',
+      thumbUrl: 'https://assets.mixkit.co/videos/21755/21755-thumb-360-0.jpg'
+    },
+    {
+      id: 'game-digital-space',
+      name: 'Mundos Digitais 3D',
+      tag: 'Cyber / Game HD',
+      defaultOn: false,
+      videoUrl: 'https://assets.mixkit.co/videos/17995/17995-720.mp4',
+      thumbUrl: 'https://assets.mixkit.co/videos/17995/17995-thumb-360-0.jpg'
+    },
+    {
+      id: 'game-neon-arena',
+      name: 'Arena Neon Loop 3D',
+      tag: 'Arcade / Game HD',
+      defaultOn: false,
+      videoUrl: 'https://assets.mixkit.co/videos/30284/30284-720.mp4',
+      thumbUrl: 'https://assets.mixkit.co/videos/30284/30284-thumb-360-0.jpg'
+    },
+    // === SATISFATÓRIOS HD ===
     {
       id: 'sat-ink-swirl',
       name: 'Tinta Colorida na Água',
       tag: 'Satisfatório HD',
-      defaultOn: true,
+      defaultOn: false,
       videoUrl: 'https://assets.mixkit.co/videos/47176/47176-720.mp4',
       thumbUrl: 'https://assets.mixkit.co/videos/47176/47176-thumb-360-0.jpg'
     },
@@ -16,73 +98,25 @@
       id: 'sat-thick-fluid',
       name: 'Tinta em Líquido Grosso',
       tag: 'Slime / Fluido HD',
-      defaultOn: true,
+      defaultOn: false,
       videoUrl: 'https://assets.mixkit.co/videos/44821/44821-720.mp4',
       thumbUrl: 'https://assets.mixkit.co/videos/44821/44821-thumb-360-0.jpg'
-    },
-    {
-      id: 'sat-dark-liquid',
-      name: 'Mármore Líquido Escuro',
-      tag: 'Satisfatório Dark',
-      defaultOn: true,
-      videoUrl: 'https://assets.mixkit.co/videos/44818/44818-720.mp4',
-      thumbUrl: 'https://assets.mixkit.co/videos/44818/44818-thumb-360-0.jpg'
     },
     {
       id: 'sat-paint-mix',
       name: 'Misturando Tinta na Paleta',
       tag: 'ASMR Visual HD',
-      defaultOn: true,
+      defaultOn: false,
       videoUrl: 'https://assets.mixkit.co/videos/41611/41611-720.mp4',
       thumbUrl: 'https://assets.mixkit.co/videos/41611/41611-thumb-360-0.jpg'
-    },
-    {
-      id: 'sat-blue-ink',
-      name: 'Tinta Azul Subaquática',
-      tag: 'Hipnótico HD',
-      defaultOn: true,
-      videoUrl: 'https://assets.mixkit.co/videos/229/229-720.mp4',
-      thumbUrl: 'https://assets.mixkit.co/videos/229/229-thumb-360-0.jpg'
-    },
-    {
-      id: 'sat-neon-fluid',
-      name: 'Fluido Neon Rosa & Azul',
-      tag: 'TikTok Aesthetic',
-      defaultOn: true,
-      videoUrl: 'https://assets.mixkit.co/videos/48870/48870-720.mp4',
-      thumbUrl: 'https://assets.mixkit.co/videos/48870/48870-thumb-360-0.jpg'
     },
     {
       id: 'sat-fractal-3d',
       name: 'Espaço Fractal 3D Real',
       tag: 'Fatos & Mistérios',
-      defaultOn: true,
+      defaultOn: false,
       videoUrl: 'https://assets.mixkit.co/videos/30628/30628-720.mp4',
       thumbUrl: 'https://assets.mixkit.co/videos/30628/30628-thumb-360-0.jpg'
-    },
-    {
-      id: 'sat-neon-tunnel',
-      name: 'Túnel Circular Giratório',
-      tag: 'Alta Retenção',
-      defaultOn: true,
-      videoUrl: 'https://assets.mixkit.co/videos/34082/34082-720.mp4',
-      thumbUrl: 'https://assets.mixkit.co/videos/34082/34082-thumb-360-0.jpg'
-    },
-    {
-      id: 'sat-neon-water',
-      name: 'Explosão Neon na Água',
-      tag: 'Cores Vibrantes',
-      defaultOn: false,
-      videoUrl: 'https://assets.mixkit.co/videos/47352/47352-720.mp4',
-      thumbUrl: 'https://assets.mixkit.co/videos/47352/47352-thumb-360-0.jpg'
-    },
-    {
-      id: 'sat-ink-explode',
-      name: 'Explosão de Tinta na Água',
-      tag: 'Slow Motion HD',
-      defaultOn: false,
-      videoUrl: 'https://assets.mixkit.co/videos/105/105-720.mp4',
-      thumbUrl: 'https://assets.mixkit.co/videos/105/105-thumb-360-0.jpg'
     }
   ];
 
