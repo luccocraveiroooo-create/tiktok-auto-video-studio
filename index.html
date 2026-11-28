@@ -419,7 +419,45 @@
               <span class="stat-chip" id="stat-chunks">0 blocos</span>
               <span class="stat-chip" id="stat-duration">Duração est.: 00:00</span>
             </div>
-            <span id="active-provider-label" style="color:var(--tiktok-cyan); font-weight:600;">Voz do Navegador</span>
+            <span id="active-provider-label" style="color:var(--tiktok-cyan); font-weight:600;">✨ Voz Neural Realista</span>
+          </div>
+
+          <!-- Divisão em Partes (Parte 1, 2 ou 3) -->
+          <div class="parts-box" id="parts-box">
+            <div class="card-head">
+              <span class="card-title">🎞️ Série / Partes do Vídeo</span>
+              <label class="toggle-mini">
+                <input type="checkbox" id="show-part-badge-toggle" checked />
+                <span>Selo "PARTE X" no vídeo</span>
+              </label>
+            </div>
+
+            <div class="preset-row" id="part-mode-presets">
+              <button class="preset-chip active" data-pmode="single">Vídeo Único</button>
+              <button class="preset-chip" data-pmode="split-2">Dividir em 2 Partes</button>
+              <button class="preset-chip" data-pmode="split-3">Dividir em 3 Partes</button>
+              <button class="preset-chip" data-pmode="manual">Selo Manual (1, 2 ou 3)</button>
+            </div>
+
+            <!-- Abas das Partes divididas -->
+            <div id="split-parts-panel" style="display:none; flex-direction:column; gap:10px;">
+              <div class="parts-tabs" id="split-parts-tabs"></div>
+              <div class="part-preview-text" id="part-preview-text"></div>
+              <label class="toggle-line" style="padding:2px 0;">
+                <span>🔥 Falar "Continua na parte 2 / 3..." no final das partes anteriores</span>
+                <input type="checkbox" id="auto-cliffhanger-toggle" />
+              </label>
+            </div>
+
+            <!-- Seletor Manual de Parte 1, 2 ou 3 -->
+            <div id="manual-part-panel" style="display:none; gap:8px; align-items:center; flex-wrap:wrap;">
+              <span style="font-size:0.78rem; color:var(--text-secondary);">Qual parte é este vídeo?</span>
+              <div class="preset-row" id="manual-part-presets" style="flex:1;">
+                <button class="preset-chip active" data-pnum="1">PARTE 1</button>
+                <button class="preset-chip" data-pnum="2">PARTE 2</button>
+                <button class="preset-chip" data-pnum="3">PARTE 3</button>
+              </div>
+            </div>
           </div>
 
           <div class="action-bar">
@@ -445,6 +483,9 @@
           <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:4px;">
             <button class="btn btn-cyan btn-giant" id="export-video-btn" disabled style="flex:1;">
               ⬇️ Gerar e Baixar Vídeo (MP4 / WebM)
+            </button>
+            <button class="btn btn-primary" id="export-all-parts-btn" style="display:none; padding:12px 16px; font-weight:800;">
+              📦 Baixar Todas as Partes
             </button>
             <button class="btn" id="cancel-export-btn" style="display:none; color:#ff6b89;">
               ✕ Cancelar

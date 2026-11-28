@@ -302,6 +302,12 @@
     subtitleOutline: 14,
     showSafeZones: false,
 
+    // Partes (Parte 1, 2 ou 3)
+    partMode: 'single',         // 'single' | 'split-2' | 'split-3' | 'manual'
+    manualPartNumber: 1,        // 1 | 2 | 3
+    showPartBadge: true,
+    autoCliffhanger: false,
+
     // Último roteiro digitado
     lastScript: ''
   };

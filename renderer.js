@@ -418,10 +418,65 @@
     ctx.restore();
   }
 
+  function drawPartBadge(ctx, badgeText, prefs, hasLogo) {
+    if (!badgeText || prefs.showPartBadge === false) return;
+
+    const text = String(badgeText).toUpperCase().trim();
+    if (!text) return;
+
+    ctx.save();
+    ctx.font = `900 38px 'Montserrat', 'Inter', 'Arial Black', sans-serif`;
+    const textW = ctx.measureText(text).width;
+    const padX = 36;
+    const pillW = textW + padX * 2;
+    const pillH = 74;
+    const x = (WIDTH - pillW) / 2;
+
+    // Evita sobrepor a logo se ela estiver no topo centro
+    const logoOnTopCenter = hasLogo && prefs.logoPosition === 'top-center';
+    const y = logoOnTopCenter ? 335 : 190;
+    const r = pillH / 2;
+
+    // Sombra suave
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+    ctx.shadowBlur = 22;
+    ctx.shadowOffsetY = 6;
+
+    // Pill arredondada
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + pillW - r, y);
+    ctx.arcTo(x + pillW, y, x + pillW, y + r, r);
+    ctx.arcTo(x + pillW, y + pillH, x + pillW - r, y + pillH, r);
+    ctx.lineTo(x + r, y + pillH);
+    ctx.arcTo(x, y + pillH, x, y + r, r);
+    ctx.arcTo(x, y, x + r, y, r);
+    ctx.closePath();
+
+    ctx.fillStyle = 'rgba(10, 12, 22, 0.86)';
+    ctx.fill();
+
+    // Borda gradiente estilo TikTok (ciano -> rosa)
+    ctx.shadowColor = 'transparent';
+    const grad = ctx.createLinearGradient(x, y, x + pillW, y);
+    grad.addColorStop(0, '#25f4ee');
+    grad.addColorStop(1, '#fe2c55');
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = grad;
+    ctx.stroke();
+
+    // Texto centralizado
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, WIDTH / 2, y + pillH / 2 + 2);
+    ctx.restore();
+  }
+
   /**
    * Renderiza 1 frame completo em 1080x1920.
    */
-  function renderFrame({ ctx, timeSec, totalDuration, assets, timeline, forcedWordIndex, prefs, isExport }) {
+  function renderFrame({ ctx, timeSec, totalDuration, assets, timeline, forcedWordIndex, prefs, isExport, partBadgeText }) {
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
     const scenes = assets ? assets.scenes : [];
@@ -464,6 +519,11 @@
       drawLogo(ctx, assets.logo, prefs);
     }
 
+    // Selo de Parte (PARTE 1 / 2 / 3)
+    if (partBadgeText) {
+      drawPartBadge(ctx, partBadgeText, prefs, !!(assets && assets.logo));
+    }
+
     // Legendas dinâmicas sincronizadas
     drawDynamicSubtitles(ctx, timeline, timeSec, forcedWordIndex, prefs);
 
@@ -481,6 +541,7 @@
     track,
     assets,
     prefs,
+    partBadgeText = '',
     captureTabAudio = false,
     onProgress,
     signal
@@ -632,7 +693,8 @@
         timeline: track.timeline,
         forcedWordIndex: track.mode === 'webspeech' ? 0 : null,
         prefs,
-        isExport: true
+        isExport: true,
+        partBadgeText
       });
 
       startPerf = performance.now();
@@ -678,7 +740,8 @@
           timeline: track.timeline,
           forcedWordIndex: track.mode === 'webspeech' && captureTabAudio ? forcedWordIndex : null,
           prefs,
-          isExport: true
+          isExport: true,
+          partBadgeText
         });
 
         if (onProgress) {

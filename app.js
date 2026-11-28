@@ -111,10 +111,22 @@
   const renderPctText = $('render-pct-text');
   const renderProgressFill = $('render-progress-fill');
   const exportVideoBtn = $('export-video-btn');
+  const exportAllPartsBtn = $('export-all-parts-btn');
   const cancelExportBtn = $('cancel-export-btn');
   const exportReadyBox = $('export-ready-box');
   const exportFileMeta = $('export-file-meta');
   const redownloadBtn = $('redownload-btn');
+
+  // Partes (Parte 1 / 2 / 3)
+  const partModePresets = $('part-mode-presets');
+  const showPartBadgeToggle = $('show-part-badge-toggle');
+  const splitPartsPanel = $('split-parts-panel');
+  const splitPartsTabs = $('split-parts-tabs');
+  const partPreviewText = $('part-preview-text');
+  const autoCliffhangerToggle = $('auto-cliffhanger-toggle');
+  const manualPartPanel = $('manual-part-panel');
+  const manualPartPresets = $('manual-part-presets');
+  let activePartIndex = 0; // 0, 1 ou 2 quando em modo split-2 / split-3
 
   const recIndicator = $('rec-indicator');
   const playPauseBtn = $('play-pause-btn');
@@ -236,6 +248,15 @@
     subOutlineVal.textContent = `${prefs.subtitleOutline}px`;
     subUppercaseToggle.checked = prefs.subtitleUppercase !== false;
     safeZonesToggle.checked = !!prefs.showSafeZones;
+
+    showPartBadgeToggle.checked = prefs.showPartBadge !== false;
+    autoCliffhangerToggle.checked = !!prefs.autoCliffhanger;
+    partModePresets.querySelectorAll('.preset-chip').forEach((c) => {
+      c.classList.toggle('active', c.dataset.pmode === (prefs.partMode || 'single'));
+    });
+    manualPartPresets.querySelectorAll('.preset-chip').forEach((c) => {
+      c.classList.toggle('active', Number(c.dataset.pnum) === Number(prefs.manualPartNumber || 1));
+    });
 
     if (prefs.lastScript && !scriptInput.value) {
       scriptInput.value = prefs.lastScript;
@@ -366,16 +387,170 @@
     }
   }
 
+  // ==================== PARTES (PARTE 1, 2 OU 3) ====================
+  function getPartCount() {
+    if (prefs.partMode === 'split-2') return 2;
+    if (prefs.partMode === 'split-3') return 3;
+    return 1;
+  }
+
+  function splitScriptIntoParts(rawScript, count) {
+    const clean = String(rawScript || '').replace(/\r\n/g, '\n').trim();
+    if (!clean || count <= 1) return [clean];
+
+    // Divide em frases preservando pontuação
+    const sentences = (clean.match(/[^.!?\n]+[.!?…]*/g) || [])
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    let parts = [];
+    if (sentences.length >= count) {
+      const weights = sentences.map((s) => Math.max(1, s.split(/\s+/).length));
+      const totalW = weights.reduce((a, b) => a + b, 0);
+      let startIdx = 0;
+      let accW = 0;
+
+      for (let p = 0; p < count; p++) {
+        if (p === count - 1) {
+          parts.push(sentences.slice(startIdx).join(' '));
+          break;
+        }
+        const targetW = ((p + 1) * totalW) / count;
+        const maxEnd = sentences.length - (count - 1 - p);
+        let bestEnd = startIdx + 1;
+        let bestDiff = Infinity;
+        let running = accW;
+
+        for (let i = startIdx; i < maxEnd; i++) {
+          running += weights[i];
+          const diff = Math.abs(running - targetW);
+          if (diff <= bestDiff) {
+            bestDiff = diff;
+            bestEnd = i + 1;
+          }
+        }
+        for (let i = startIdx; i < bestEnd; i++) accW += weights[i];
+        parts.push(sentences.slice(startIdx, bestEnd).join(' '));
+        startIdx = bestEnd;
+      }
+    } else {
+      // Fallback: divide equilibradamente por palavras se não houver pontuação suficiente
+      const words = clean.split(/\s+/).filter(Boolean);
+      const perPart = Math.max(1, Math.ceil(words.length / count));
+      for (let p = 0; p < count; p++) {
+        const slice = words.slice(p * perPart, (p + 1) * perPart);
+        parts.push(slice.join(' '));
+      }
+    }
+
+    // Gancho opcional "Continua na parte 2 / 3..."
+    if (prefs.autoCliffhanger) {
+      parts = parts.map((txt, idx) => {
+        if (!txt || idx >= count - 1) return txt;
+        const nextNum = idx + 2;
+        const sep = /[.!?…]$/.test(txt) ? ' ' : '. ';
+        return `${txt}${sep}Continua na parte ${nextNum}!`;
+      });
+    }
+
+    return parts;
+  }
+
+  function getPartsArray() {
+    const count = getPartCount();
+    return splitScriptIntoParts(scriptInput.value, count);
+  }
+
+  function getActivePartScript() {
+    const count = getPartCount();
+    if (count === 1) return scriptInput.value.trim();
+    const parts = getPartsArray();
+    activePartIndex = Math.max(0, Math.min(count - 1, activePartIndex));
+    return (parts[activePartIndex] || '').trim();
+  }
+
+  function getActivePartBadge(overrideIdx = null) {
+    if (prefs.showPartBadge === false) return '';
+    const mode = prefs.partMode || 'single';
+    if (mode === 'single') return '';
+    if (mode === 'manual') {
+      return `PARTE ${prefs.manualPartNumber || 1}`;
+    }
+    const count = getPartCount();
+    const idx = overrideIdx !== null ? overrideIdx : activePartIndex;
+    return `PARTE ${idx + 1} / ${count}`;
+  }
+
+  function getActivePartFileSuffix(overrideIdx = null) {
+    const mode = prefs.partMode || 'single';
+    if (mode === 'single') return '';
+    if (mode === 'manual') return `-parte-${prefs.manualPartNumber || 1}`;
+    const count = getPartCount();
+    const idx = overrideIdx !== null ? overrideIdx : activePartIndex;
+    return `-parte-${idx + 1}-de-${count}`;
+  }
+
+  function renderPartsUI() {
+    const mode = prefs.partMode || 'single';
+    const count = getPartCount();
+    const isSplit = count > 1;
+
+    splitPartsPanel.style.display = isSplit ? 'flex' : 'none';
+    manualPartPanel.style.display = mode === 'manual' ? 'flex' : 'none';
+    exportAllPartsBtn.style.display = isSplit ? 'inline-flex' : 'none';
+
+    if (isSplit) {
+      const parts = getPartsArray();
+      activePartIndex = Math.max(0, Math.min(count - 1, activePartIndex));
+      splitPartsTabs.innerHTML = '';
+
+      parts.forEach((txt, idx) => {
+        const wCount = StudioTTS.tokenizeScript(txt).length;
+        const estDur = StudioTTS.estimateWebSpeechDuration(txt, prefs.speechSpeed) + StudioTTS.TAIL_PAD_SEC;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'part-tab-btn' + (idx === activePartIndex ? ' active' : '');
+        btn.innerHTML = `<span>🎬 Parte ${idx + 1}/${count}</span><small>${wCount} pal. • ~${formatTime(estDur)}</small>`;
+        btn.addEventListener('click', () => {
+          if (activePartIndex === idx) return;
+          stopPreview();
+          activePartIndex = idx;
+          currentTrack = null;
+          exportVideoBtn.disabled = true;
+          playPauseBtn.disabled = true;
+          restartPreviewBtn.disabled = true;
+          previewSeekRange.disabled = true;
+          updateScriptStats();
+          showToast(`Selecionada Parte ${idx + 1} de ${count}. Clique em "Montar Vídeo"!`);
+        });
+        splitPartsTabs.appendChild(btn);
+      });
+
+      const activeTxt = parts[activePartIndex] || '';
+      partPreviewText.textContent = activeTxt
+        ? `Parte ${activePartIndex + 1}/${count}: "${activeTxt}"`
+        : 'Cole o roteiro acima para ver a divisão automática em partes.';
+
+      buildVideoBtn.textContent = `⚡ Montar Parte ${activePartIndex + 1} de ${count}`;
+      exportAllPartsBtn.textContent = `📦 Baixar Todas as ${count} Partes`;
+    } else if (mode === 'manual') {
+      buildVideoBtn.textContent = `⚡ Montar Vídeo (Parte ${prefs.manualPartNumber || 1})`;
+    } else {
+      buildVideoBtn.textContent = '⚡ Montar Vídeo';
+    }
+  }
+
   // ==================== SCRIPT STATS & LIVE STILL PREVIEW ====================
   function getPreviewTimeline() {
     if (currentTrack && currentTrack.timeline) return currentTrack.timeline;
-    const text = scriptInput.value.trim() || 'SEU ROTEIRO APARECE AQUI';
+    const text = getActivePartScript() || 'SEU ROTEIRO APARECE AQUI';
     const est = StudioTTS.estimateWebSpeechDuration(text, prefs.speechSpeed);
     return StudioTTS.buildTimeline(text, est, prefs.wordsPerChunk);
   }
 
   function updateScriptStats() {
-    const text = scriptInput.value.trim();
+    renderPartsUI();
+    const text = getActivePartScript();
     const tokens = StudioTTS.tokenizeScript(text);
     const estSpeech = StudioTTS.estimateWebSpeechDuration(text, prefs.speechSpeed);
     const tl = StudioTTS.buildTimeline(text, estSpeech, prefs.wordsPerChunk);
@@ -389,7 +564,6 @@
       statDuration.textContent = `Duração est.: ${formatTime(tl.totalDuration)}`;
     }
 
-    // Se já havia um track montado e o texto/blocos/velocidade mudou, atualiza timeline no preview
     if (currentTrack && currentTrack.mode === 'webspeech') {
       currentTrack = StudioTTS.prepareWebSpeechTrack(text || 'Preview', prefs);
     } else if (currentTrack && currentTrack.mode === 'audio-buffer' && text) {
@@ -422,13 +596,14 @@
       timeline: tl,
       forcedWordIndex: currentTrack ? previewForcedWordIdx : null,
       prefs,
-      isExport: false
+      isExport: false,
+      partBadgeText: getActivePartBadge()
     });
   }
 
   // ==================== BUILD VIDEO FLOW ====================
   async function buildVideo(autoPlay = true) {
-    const script = scriptInput.value.trim();
+    const script = getActivePartScript();
     if (!script) {
       showToast('Cole seu roteiro primeiro!');
       scriptInput.focus();
@@ -438,15 +613,15 @@
     stopPreview();
     buildVideoBtn.disabled = true;
     exportVideoBtn.disabled = true;
+    exportAllPartsBtn.disabled = true;
     exportReadyBox.classList.remove('visible');
-    setProgress(12, 'Preparando narração e sincronizando legendas...');
+    const badgeNow = getActivePartBadge();
+    setProgress(12, `Preparando narração${badgeNow ? ' (' + badgeNow + ')' : ''} e sincronizando legendas...`);
 
     try {
-      // Recarrega fundos sorteados aleatoriamente + logo fixa
       setProgress(25, 'Sorteando fundos da biblioteca e carregando logo...');
       await reloadVisualAssets();
 
-      // Gera ou prepara narração + timeline exata
       currentTrack = await StudioTTS.prepareNarration({
         script,
         prefs,
@@ -467,16 +642,17 @@
       drawStaticPreview();
 
       const fmt = StudioRenderer.pickBestMimeType();
-      exportVideoBtn.textContent = `⬇️ Gerar e Baixar Vídeo (.${fmt.ext.toUpperCase()} 1080×1920)`;
+      const partTxt = badgeNow ? ` (${badgeNow})` : '';
+      exportVideoBtn.textContent = `⬇️ Baixar Vídeo${partTxt} (.${fmt.ext.toUpperCase()})`;
 
       const sceneCount = loadedAssets ? loadedAssets.scenes.length : 0;
       const modeLabel =
         currentTrack.mode === 'audio-buffer'
           ? `Áudio pronto (${formatTime(currentTrack.totalDuration)} exatos) • ${sceneCount || 'fundo padrão'} cena(s)`
-          : `Voz gratuita pronta (~${formatTime(currentTrack.totalDuration)}) • ${sceneCount || 'fundo padrão'} cena(s)`;
+          : `Voz pronta (~${formatTime(currentTrack.totalDuration)}) • ${sceneCount || 'fundo padrão'} cena(s)`;
 
-      setProgress(100, `Vídeo montado! ${modeLabel}.`);
-      showToast('Vídeo montado com sucesso! Confira no preview ou clique em Baixar.');
+      setProgress(100, `Vídeo montado${partTxt}! ${modeLabel}.`);
+      showToast(`Vídeo${partTxt} montado! Confira no preview ou clique em Baixar.`);
 
       if (autoPlay) {
         startPreview(0);
@@ -487,6 +663,7 @@
       showToast(err.message);
     } finally {
       buildVideoBtn.disabled = false;
+      exportAllPartsBtn.disabled = false;
     }
   }
 
@@ -560,7 +737,8 @@
           timeline: currentTrack.timeline,
           forcedWordIndex: null,
           prefs,
-          isExport: false
+          isExport: false,
+          partBadgeText: getActivePartBadge()
         });
         updatePreviewTimeUI(previewTime, currentTrack.totalDuration);
 
@@ -607,7 +785,8 @@
           timeline: currentTrack.timeline,
           forcedWordIndex: previewForcedWordIdx,
           prefs,
-          isExport: false
+          isExport: false,
+          partBadgeText: getActivePartBadge()
         });
         updatePreviewTimeUI(previewTime, displayTotal);
         previewRafId = requestAnimationFrame(loop);
@@ -634,13 +813,15 @@
     exportAbortCtrl = new AbortController();
     buildVideoBtn.disabled = true;
     exportVideoBtn.disabled = true;
+    exportAllPartsBtn.disabled = true;
     playPauseBtn.disabled = true;
     restartPreviewBtn.disabled = true;
     previewSeekRange.disabled = true;
     cancelExportBtn.style.display = 'inline-flex';
     recIndicator.classList.add('visible');
     exportReadyBox.classList.remove('visible');
-    setProgress(1, 'Renderizando vídeo 1080×1920 em tempo real (não feche esta aba)...');
+    const badge = getActivePartBadge();
+    setProgress(1, `Renderizando vídeo 1080×1920${badge ? ' (' + badge + ')' : ''} em tempo real (não feche esta aba)...`);
 
     try {
       const result = await StudioRenderer.exportVideo({
@@ -648,24 +829,25 @@
         track: currentTrack,
         assets: loadedAssets,
         prefs,
+        partBadgeText: badge,
         captureTabAudio,
         signal: exportAbortCtrl.signal,
         onProgress: (pct, elapsed, total) => {
-          setProgress(pct, `Renderizando 1080×1920... ${formatTime(elapsed)} / ${formatTime(Math.max(elapsed, total))}`);
+          setProgress(pct, `Renderizando${badge ? ' ' + badge : ''} 1080×1920... ${formatTime(elapsed)} / ${formatTime(Math.max(elapsed, total))}`);
         }
       });
 
       if (lastExportUrl) URL.revokeObjectURL(lastExportUrl);
       lastExportUrl = URL.createObjectURL(result.blob);
       const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
-      lastExportFilename = `tiktok-studio-${stamp}.${result.ext}`;
+      lastExportFilename = `tiktok-studio${getActivePartFileSuffix()}-${stamp}.${result.ext}`;
 
       exportFileMeta.textContent = `${lastExportFilename} • ${formatTime(result.duration)} • ${formatBytes(result.blob.size)}`;
       exportReadyBox.classList.add('visible');
       setProgress(100, `Exportação concluída! Download iniciado (${formatBytes(result.blob.size)}).`);
 
       triggerDownload(lastExportUrl, lastExportFilename);
-      showToast('Vídeo 1080×1920 gerado e baixado!');
+      showToast(`Vídeo${badge ? ' ' + badge : ''} 1080×1920 gerado e baixado!`);
     } catch (err) {
       console.error(err);
       setProgress(0, err.message || 'Exportação interrompida.');
@@ -675,6 +857,106 @@
       exportAbortCtrl = null;
       buildVideoBtn.disabled = false;
       exportVideoBtn.disabled = !currentTrack;
+      exportAllPartsBtn.disabled = false;
+      playPauseBtn.disabled = !currentTrack;
+      restartPreviewBtn.disabled = !currentTrack;
+      previewSeekRange.disabled = !currentTrack;
+      cancelExportBtn.style.display = 'none';
+      recIndicator.classList.remove('visible');
+      drawStaticPreview();
+    }
+  }
+
+  async function runBatchExportAllParts() {
+    const count = getPartCount();
+    const parts = getPartsArray();
+    if (count <= 1 || isExporting) return;
+    if (!scriptInput.value.trim()) {
+      showToast('Cole seu roteiro primeiro!');
+      return;
+    }
+    if (prefs.ttsProvider === 'webspeech') {
+      showToast('Para baixar todas as partes automaticamente de uma vez, use a ✨ Voz Neural Realista!');
+      return;
+    }
+
+    stopPreview();
+    isExporting = true;
+    exportAbortCtrl = new AbortController();
+    buildVideoBtn.disabled = true;
+    exportVideoBtn.disabled = true;
+    exportAllPartsBtn.disabled = true;
+    playPauseBtn.disabled = true;
+    restartPreviewBtn.disabled = true;
+    previewSeekRange.disabled = true;
+    cancelExportBtn.style.display = 'inline-flex';
+    recIndicator.classList.add('visible');
+    exportReadyBox.classList.remove('visible');
+
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
+    let completed = 0;
+
+    try {
+      for (let i = 0; i < count; i++) {
+        if (exportAbortCtrl.signal.aborted) break;
+        const partScript = (parts[i] || '').trim();
+        if (!partScript) continue;
+
+        activePartIndex = i;
+        renderPartsUI();
+        const badge = getActivePartBadge(i);
+        setProgress(Math.round((i / count) * 100), `Gerando voz e fundos da ${badge}...`);
+
+        await reloadVisualAssets();
+        const track = await StudioTTS.prepareNarration({
+          script: partScript,
+          prefs,
+          uploadedAudioFile,
+          onStatus: (msg) => setProgress(Math.round(((i + 0.15) / count) * 100), `${badge}: ${msg}`)
+        });
+        currentTrack = track;
+
+        const result = await StudioRenderer.exportVideo({
+          canvas,
+          track,
+          assets: loadedAssets,
+          prefs,
+          partBadgeText: badge,
+          captureTabAudio: false,
+          signal: exportAbortCtrl.signal,
+          onProgress: (pct, elapsed, total) => {
+            const globalPct = Math.round(((i + pct / 100) / count) * 100);
+            setProgress(globalPct, `Renderizando ${badge}... ${formatTime(elapsed)} / ${formatTime(Math.max(elapsed, total))}`);
+          }
+        });
+
+        const url = URL.createObjectURL(result.blob);
+        const filename = `tiktok-studio${getActivePartFileSuffix(i)}-${stamp}.${result.ext}`;
+        triggerDownload(url, filename);
+        if (lastExportUrl) URL.revokeObjectURL(lastExportUrl);
+        lastExportUrl = url;
+        lastExportFilename = filename;
+        completed++;
+
+        await new Promise((r) => setTimeout(r, 700));
+      }
+
+      if (completed > 0) {
+        exportFileMeta.textContent = `${completed} partes baixadas com sucesso! Último: ${lastExportFilename}`;
+        exportReadyBox.classList.add('visible');
+        setProgress(100, `✅ Todas as ${completed} partes foram geradas e baixadas!`);
+        showToast(`Todas as ${completed} partes foram baixadas!`);
+      }
+    } catch (err) {
+      console.error(err);
+      setProgress(0, err.message || 'Exportação em lote interrompida.');
+      showToast(err.message || 'Exportação interrompida.');
+    } finally {
+      isExporting = false;
+      exportAbortCtrl = null;
+      buildVideoBtn.disabled = false;
+      exportVideoBtn.disabled = !currentTrack;
+      exportAllPartsBtn.disabled = false;
       playPauseBtn.disabled = !currentTrack;
       restartPreviewBtn.disabled = !currentTrack;
       previewSeekRange.disabled = !currentTrack;
@@ -981,6 +1263,46 @@
     StudioDB.savePrefs(prefs);
     if (!isPlaying) drawStaticPreview();
   });
+
+  // Partes (Parte 1 / 2 / 3)
+  partModePresets.querySelectorAll('.preset-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      stopPreview();
+      prefs.partMode = btn.dataset.pmode;
+      activePartIndex = 0;
+      currentTrack = null;
+      exportVideoBtn.disabled = true;
+      playPauseBtn.disabled = true;
+      restartPreviewBtn.disabled = true;
+      previewSeekRange.disabled = true;
+      partModePresets.querySelectorAll('.preset-chip').forEach((c) => c.classList.toggle('active', c === btn));
+      StudioDB.savePrefs(prefs);
+      updateScriptStats();
+    });
+  });
+
+  manualPartPresets.querySelectorAll('.preset-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      prefs.manualPartNumber = Number(btn.dataset.pnum) || 1;
+      manualPartPresets.querySelectorAll('.preset-chip').forEach((c) => c.classList.toggle('active', c === btn));
+      StudioDB.savePrefs(prefs);
+      updateScriptStats();
+    });
+  });
+
+  showPartBadgeToggle.addEventListener('change', () => {
+    prefs.showPartBadge = showPartBadgeToggle.checked;
+    StudioDB.savePrefs(prefs);
+    if (!isPlaying) drawStaticPreview();
+  });
+
+  autoCliffhangerToggle.addEventListener('change', () => {
+    prefs.autoCliffhanger = autoCliffhangerToggle.checked;
+    StudioDB.savePrefs(prefs);
+    updateScriptStats();
+  });
+
+  exportAllPartsBtn.addEventListener('click', runBatchExportAllParts);
 
   // Roteiro & Ações Principais
   scriptInput.addEventListener('input', () => {

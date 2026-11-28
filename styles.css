@@ -689,6 +689,83 @@ input[type="range"] {
   gap: 10px;
 }
 
+/* Partes (Parte 1 / 2 / 3) */
+.parts-box {
+  background: rgba(8, 9, 15, 0.58);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.toggle-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.toggle-mini input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--tiktok-cyan);
+  cursor: pointer;
+}
+
+.parts-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 7px;
+}
+
+.part-tab-btn {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: all 0.15s ease;
+}
+
+.part-tab-btn small {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.part-tab-btn.active {
+  background: rgba(37, 244, 238, 0.12);
+  border-color: var(--tiktok-cyan);
+  color: #fff;
+}
+
+.part-tab-btn.active small {
+  color: var(--tiktok-cyan);
+}
+
+.part-preview-text {
+  background: #080a10;
+  border: 1px dashed var(--border-light);
+  border-radius: 9px;
+  padding: 9px 11px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  max-height: 86px;
+  overflow-y: auto;
+}
+
 /* Status / Render Progress Box */
 .status-card {
   background: var(--bg-panel);
