@@ -108,63 +108,67 @@
    */
   async function loadSceneAssets(backgroundRecords, logoRecord, prefs) {
     const loadedScenes = [];
-    const uploadedItems = (backgroundRecords || []).map((rec) => ({ kind: 'upload', rec }));
-    const presetItems =
-      window.StudioPresetBGs && Array.isArray(prefs.enabledPresetBgs)
-        ? window.StudioPresetBGs.getEnabled(prefs.enabledPresetBgs).map((p) => ({ kind: 'preset', preset: p }))
-        : window.StudioPresetBGs
-        ? window.StudioPresetBGs.getEnabled().map((p) => ({ kind: 'preset', preset: p }))
-        : [];
+    const use3D = !!(prefs && prefs.enable3DMode && window.Studio3D && window.Studio3D.isAvailable());
 
-    const pool = shuffle([...uploadedItems, ...presetItems]);
+    if (!use3D) {
+      const uploadedItems = (backgroundRecords || []).map((rec) => ({ kind: 'upload', rec }));
+      const presetItems =
+        window.StudioPresetBGs && Array.isArray(prefs.enabledPresetBgs)
+          ? window.StudioPresetBGs.getEnabled(prefs.enabledPresetBgs).map((p) => ({ kind: 'preset', preset: p }))
+          : window.StudioPresetBGs
+          ? window.StudioPresetBGs.getEnabled().map((p) => ({ kind: 'preset', preset: p }))
+          : [];
 
-    const selected =
-      pool.length === 0
-        ? []
-        : prefs.bgMode === 'single-random'
-        ? [pool[0]]
-        : pool.slice(0, Math.min(pool.length, 6));
+      const pool = shuffle([...uploadedItems, ...presetItems]);
 
-    // Carrega cenas em paralelo para máxima velocidade
-    const tasks = selected.map(async (entry, i) => {
-      try {
-        if (entry.kind === 'preset') {
-          if (entry.preset.videoUrl) {
-            const asset = await loadVideoFromRemoteUrl(entry.preset.videoUrl);
-            asset.id = entry.preset.id;
-            asset.name = entry.preset.name;
+      const selected =
+        pool.length === 0
+          ? []
+          : prefs.bgMode === 'single-random'
+          ? [pool[0]]
+          : pool.slice(0, Math.min(pool.length, 6));
+
+      // Carrega cenas em paralelo para máxima velocidade
+      const tasks = selected.map(async (entry, i) => {
+        try {
+          if (entry.kind === 'preset') {
+            if (entry.preset.videoUrl) {
+              const asset = await loadVideoFromRemoteUrl(entry.preset.videoUrl);
+              asset.id = entry.preset.id;
+              asset.name = entry.preset.name;
+              asset.motion = makeMotionSpec(i);
+              return asset;
+            }
+            if (typeof entry.preset.draw === 'function') {
+              return {
+                id: entry.preset.id,
+                name: entry.preset.name,
+                type: 'preset-video',
+                draw: entry.preset.draw,
+                motion: makeMotionSpec(i)
+              };
+            }
+          } else {
+            const rec = entry.rec;
+            const asset = rec.type === 'video'
+              ? await loadVideoFromBlob(rec.blob)
+              : await loadImageFromBlob(rec.blob);
+            asset.id = rec.id;
+            asset.name = rec.name;
             asset.motion = makeMotionSpec(i);
             return asset;
           }
-          if (typeof entry.preset.draw === 'function') {
-            return {
-              id: entry.preset.id,
-              name: entry.preset.name,
-              type: 'preset-video',
-              draw: entry.preset.draw,
-              motion: makeMotionSpec(i)
-            };
-          }
-        } else {
-          const rec = entry.rec;
-          const asset = rec.type === 'video'
-            ? await loadVideoFromBlob(rec.blob)
-            : await loadImageFromBlob(rec.blob);
-          asset.id = rec.id;
-          asset.name = rec.name;
-          asset.motion = makeMotionSpec(i);
-          return asset;
+        } catch (err) {
+          console.warn('Falha ao carregar cena:', entry, err);
         }
-      } catch (err) {
-        console.warn('Falha ao carregar cena:', entry, err);
-      }
-      return null;
-    });
+        return null;
+      });
 
-    const resolved = await Promise.all(tasks);
-    resolved.forEach((item) => {
-      if (item) loadedScenes.push(item);
-    });
+      const resolved = await Promise.all(tasks);
+      resolved.forEach((item) => {
+        if (item) loadedScenes.push(item);
+      });
+    }
 
     let loadedLogo = null;
     if (logoRecord && logoRecord.blob) {
@@ -554,36 +558,43 @@
   /**
    * Renderiza 1 frame completo em 1080x1920.
    */
-  function renderFrame({ ctx, timeSec, totalDuration, assets, timeline, forcedWordIndex, prefs, isExport, partBadgeText }) {
+  function renderFrame({ ctx, timeSec, totalDuration, assets, timeline, forcedWordIndex, prefs, isExport, partBadgeText, storyboard3D = null }) {
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
-    const scenes = assets ? assets.scenes : [];
-    if (scenes.length === 0) {
-      drawFallbackBackground(ctx, timeSec);
-    } else if (scenes.length === 1 || prefs.bgMode === 'single-random') {
-      const sceneDur = Math.max(2, totalDuration || 10);
-      const progress = (timeSec % sceneDur) / sceneDur;
-      drawMediaKenBurns(ctx, scenes[0], progress, prefs.kenBurnsStrength, 1, timeSec);
-    } else {
-      const interval = Math.max(2, Number(prefs.bgSwitchInterval) || 5);
-      const rawIdx = Math.floor(timeSec / interval);
-      const sceneIdx = rawIdx % scenes.length;
-      const localTime = timeSec - rawIdx * interval;
-      const progress = localTime / interval;
+    const rendered3D =
+      !!(prefs && prefs.enable3DMode && window.Studio3D && window.Studio3D.isAvailable()) &&
+      window.Studio3D.draw3DScene(ctx, timeSec, storyboard3D);
 
-      drawMediaKenBurns(ctx, scenes[sceneIdx], progress, prefs.kenBurnsStrength, 1, timeSec);
+    if (!rendered3D) {
+      const scenes = assets ? assets.scenes : [];
+      if (scenes.length === 0) {
+        drawFallbackBackground(ctx, timeSec);
+      } else if (scenes.length === 1 || prefs.bgMode === 'single-random') {
+        const sceneDur = Math.max(2, totalDuration || 10);
+        const progress = (timeSec % sceneDur) / sceneDur;
+        drawMediaKenBurns(ctx, scenes[0], progress, prefs.kenBurnsStrength, 1, timeSec);
+      } else {
+        const interval = Math.max(2, Number(prefs.bgSwitchInterval) || 5);
+        const rawIdx = Math.floor(timeSec / interval);
+        const sceneIdx = rawIdx % scenes.length;
+        const localTime = timeSec - rawIdx * interval;
+        const progress = localTime / interval;
 
-      // Crossfade suave no final da cena para a próxima
-      const timeLeft = interval - localTime;
-      if (timeLeft < CROSSFADE_SEC) {
-        const nextIdx = (sceneIdx + 1) % scenes.length;
-        const fadeAlpha = 1 - timeLeft / CROSSFADE_SEC;
-        drawMediaKenBurns(ctx, scenes[nextIdx], 0.02 * fadeAlpha, prefs.kenBurnsStrength, fadeAlpha, timeSec);
+        drawMediaKenBurns(ctx, scenes[sceneIdx], progress, prefs.kenBurnsStrength, 1, timeSec);
+
+        // Crossfade suave no final da cena para a próxima
+        const timeLeft = interval - localTime;
+        if (timeLeft < CROSSFADE_SEC) {
+          const nextIdx = (sceneIdx + 1) % scenes.length;
+          const fadeAlpha = 1 - timeLeft / CROSSFADE_SEC;
+          drawMediaKenBurns(ctx, scenes[nextIdx], 0.02 * fadeAlpha, prefs.kenBurnsStrength, fadeAlpha, timeSec);
+        }
       }
     }
 
-    // Overlay de escurecimento para contraste das legendas
-    const overlayAlpha = Math.max(0, Math.min(0.88, Number(prefs.overlayOpacity) || 0.45));
+    // Overlay de escurecimento para contraste das legendas (bem sutil no Modo 3D para manter as cores vivas)
+    const rawOverlay = Math.max(0, Math.min(0.88, Number(prefs.overlayOpacity) || 0.45));
+    const overlayAlpha = rendered3D ? Math.min(0.16, rawOverlay * 0.4) : rawOverlay;
     if (overlayAlpha > 0) {
       const vg = ctx.createRadialGradient(WIDTH / 2, HEIGHT / 2, WIDTH * 0.25, WIDTH / 2, HEIGHT / 2, HEIGHT * 0.72);
       vg.addColorStop(0, `rgba(5, 7, 14, ${(overlayAlpha * 0.75).toFixed(3)})`);
@@ -621,6 +632,7 @@
     prefs,
     musicBuffer = null,
     partBadgeText = '',
+    storyboard3D = null,
     captureTabAudio = false,
     onProgress,
     signal
@@ -781,7 +793,8 @@
         forcedWordIndex: track.mode === 'webspeech' ? 0 : null,
         prefs,
         isExport: true,
-        partBadgeText
+        partBadgeText,
+        storyboard3D
       });
 
       startPerf = performance.now();
@@ -841,7 +854,8 @@
           forcedWordIndex: track.mode === 'webspeech' && captureTabAudio ? forcedWordIndex : null,
           prefs,
           isExport: true,
-          partBadgeText
+          partBadgeText,
+          storyboard3D
         });
 
         if (onProgress) {

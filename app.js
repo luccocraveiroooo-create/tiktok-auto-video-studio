@@ -13,6 +13,7 @@
   // Estado do projeto montado atual
   let loadedAssets = null;
   let currentTrack = null;
+  let currentStoryboard3D = null;
   let previewTime = 0;
   let isPlaying = false;
   let isExporting = false;
@@ -38,6 +39,9 @@
 
   const storageStatusText = $('storage-status-text');
   const bgCountBadge = $('bg-count-badge');
+  const enable3DModeToggle = $('enable-3d-mode-toggle');
+  const storyboard3DInfo = $('storyboard-3d-info');
+  const quick3DBtn = $('quick-3d-btn');
   const presetBgGrid = $('preset-bg-grid');
   const presetsAllBtn = $('presets-all-btn');
   const presetsNoneBtn = $('presets-none-btn');
@@ -195,9 +199,41 @@
   function updateStorageBadge() {
     const presetCount = getEnabledPresetCount();
     const total = backgrounds.length + presetCount;
-    bgCountBadge.textContent = total;
+    bgCountBadge.textContent = prefs.enable3DMode ? '3D' : total;
     const logoText = logoRecord ? 'Logo salva' : 'Sem logo';
-    storageStatusText.textContent = `${total} fundo(s) ativo(s) • ${logoText}`;
+    if (prefs.enable3DMode) {
+      storageStatusText.textContent = `🧱 Mundo 3D ativo • ${logoText}`;
+    } else {
+      storageStatusText.textContent = `${total} fundo(s) ativo(s) • ${logoText}`;
+    }
+  }
+
+  function update3DModeUI() {
+    const on = !!prefs.enable3DMode;
+    if (enable3DModeToggle) enable3DModeToggle.checked = on;
+    const count = Array.isArray(currentStoryboard3D) ? currentStoryboard3D.length : 0;
+    if (storyboard3DInfo) {
+      storyboard3DInfo.textContent = on
+        ? (count > 0 ? `Ativo • ${count} cenas 3D` : 'Ativo')
+        : 'Desativado';
+    }
+    if (quick3DBtn) {
+      quick3DBtn.textContent = on ? '🧱 Mundo 3D: ON' : '🧱 Mundo 3D: OFF';
+      quick3DBtn.style.borderColor = on ? 'rgba(37, 244, 238, 0.75)' : '';
+      quick3DBtn.style.color = on ? '#25f4ee' : '';
+      quick3DBtn.style.background = on ? 'rgba(37, 244, 238, 0.14)' : '';
+    }
+    updateStorageBadge();
+  }
+
+  function rebuildStoryboard3D(scriptText, timeline) {
+    if (prefs.enable3DMode && window.Studio3D && window.Studio3D.isAvailable()) {
+      currentStoryboard3D = window.Studio3D.buildStoryboard(scriptText || '', timeline || null);
+    } else {
+      currentStoryboard3D = null;
+    }
+    update3DModeUI();
+    return currentStoryboard3D;
   }
 
   function renderPresetBackgrounds() {
@@ -246,6 +282,7 @@
 
   // ==================== SYNC PREFS TO UI ====================
   function applyPrefsToUI() {
+    update3DModeUI();
     bgModeSelect.value = prefs.bgMode;
     bgIntervalField.style.display = prefs.bgMode === 'cycle-random' ? 'flex' : 'none';
     bgIntervalRange.value = prefs.bgSwitchInterval;
@@ -712,6 +749,7 @@
           }
         });
         currentTrack = track;
+        const batchStoryboard3D = rebuildStoryboard3D(script, track.timeline);
 
         const batchBadge = prefs.partMode === 'manual' ? getActivePartBadge() : '';
         const batchSuffix = prefs.partMode === 'manual' ? getActivePartFileSuffix() : '';
@@ -723,6 +761,7 @@
           prefs,
           musicBuffer: videoMusicBuffer,
           partBadgeText: batchBadge,
+          storyboard3D: batchStoryboard3D,
           captureTabAudio: false,
           signal: exportAbortCtrl.signal,
           onProgress: (pct, elapsed, total) => {
@@ -807,6 +846,7 @@
     } else if (currentTrack && currentTrack.mode === 'audio-buffer' && text) {
       currentTrack.timeline = StudioTTS.buildTimeline(text, currentTrack.speechDuration, prefs.wordsPerChunk);
     }
+    rebuildStoryboard3D(text, currentTrack ? currentTrack.timeline : tl);
     if (!isPlaying && !isExporting) {
       drawStaticPreview();
     }
@@ -835,7 +875,8 @@
       forcedWordIndex: currentTrack ? previewForcedWordIdx : null,
       prefs,
       isExport: false,
-      partBadgeText: getActivePartBadge()
+      partBadgeText: getActivePartBadge(),
+      storyboard3D: currentStoryboard3D
     });
   }
 
@@ -877,17 +918,20 @@
 
       updatePreviewTimeUI(0, currentTrack.totalDuration);
       updateScriptStats();
+      rebuildStoryboard3D(script, currentTrack.timeline);
       drawStaticPreview();
 
       const fmt = StudioRenderer.pickBestMimeType();
       const partTxt = badgeNow ? ` (${badgeNow})` : '';
       exportVideoBtn.textContent = `⬇️ Baixar Vídeo${partTxt} (.${fmt.ext.toUpperCase()})`;
 
-      const sceneCount = loadedAssets ? loadedAssets.scenes.length : 0;
+      const sceneCount = prefs.enable3DMode
+        ? (currentStoryboard3D ? `${currentStoryboard3D.length} cenas 3D` : 'Mundo 3D')
+        : `${(loadedAssets ? loadedAssets.scenes.length : 0) || 'fundo padrão'} cena(s)`;
       const modeLabel =
         currentTrack.mode === 'audio-buffer'
-          ? `Áudio pronto (${formatTime(currentTrack.totalDuration)} exatos) • ${sceneCount || 'fundo padrão'} cena(s)`
-          : `Voz pronta (~${formatTime(currentTrack.totalDuration)}) • ${sceneCount || 'fundo padrão'} cena(s)`;
+          ? `Áudio pronto (${formatTime(currentTrack.totalDuration)} exatos) • ${sceneCount}`
+          : `Voz pronta (~${formatTime(currentTrack.totalDuration)}) • ${sceneCount}`;
 
       setProgress(100, `Vídeo montado${partTxt}! ${modeLabel}.`);
       showToast(`Vídeo${partTxt} montado! Confira no preview ou clique em Baixar.`);
@@ -1002,7 +1046,8 @@
           forcedWordIndex: null,
           prefs,
           isExport: false,
-          partBadgeText: getActivePartBadge()
+          partBadgeText: getActivePartBadge(),
+          storyboard3D: currentStoryboard3D
         });
         updatePreviewTimeUI(previewTime, currentTrack.totalDuration);
 
@@ -1050,7 +1095,8 @@
           forcedWordIndex: previewForcedWordIdx,
           prefs,
           isExport: false,
-          partBadgeText: getActivePartBadge()
+          partBadgeText: getActivePartBadge(),
+          storyboard3D: currentStoryboard3D
         });
         updatePreviewTimeUI(previewTime, displayTotal);
         previewRafId = requestAnimationFrame(loop);
@@ -1099,6 +1145,7 @@
         prefs,
         musicBuffer,
         partBadgeText: badge,
+        storyboard3D: currentStoryboard3D,
         captureTabAudio,
         signal: exportAbortCtrl.signal,
         onProgress: (pct, elapsed, total) => {
@@ -1188,6 +1235,7 @@
           onStatus: (msg) => setProgress(Math.round(((i + 0.15) / count) * 100), `${badge}: ${msg}`)
         });
         currentTrack = track;
+        const partStoryboard3D = rebuildStoryboard3D(partScript, track.timeline);
 
         const result = await StudioRenderer.exportVideo({
           canvas,
@@ -1196,6 +1244,7 @@
           prefs,
           musicBuffer,
           partBadgeText: badge,
+          storyboard3D: partStoryboard3D,
           captureTabAudio: false,
           signal: exportAbortCtrl.signal,
           onProgress: (pct, elapsed, total) => {
@@ -1282,6 +1331,25 @@
     await reloadVisualAssets();
     showToast('Biblioteca de fundos limpa.');
   });
+
+  // Modo Mundo 3D de Bonequinhos (Three.js)
+  async function set3DModeEnabled(enabled) {
+    prefs.enable3DMode = !!enabled;
+    StudioDB.savePrefs(prefs);
+    const batch = parseBatchScripts(scriptInput.value);
+    const text = batch.length >= 2 ? batch[0] : getActivePartScript();
+    rebuildStoryboard3D(text, currentTrack ? currentTrack.timeline : getPreviewTimeline());
+    await reloadVisualAssets();
+    drawStaticPreview();
+    showToast(prefs.enable3DMode ? '🧱 Modo Mundo 3D de Bonequinhos ATIVADO!' : '🎬 Voltando para vídeos de fundo HD.');
+  }
+
+  if (enable3DModeToggle) {
+    enable3DModeToggle.addEventListener('change', () => set3DModeEnabled(enable3DModeToggle.checked));
+  }
+  if (quick3DBtn) {
+    quick3DBtn.addEventListener('click', () => set3DModeEnabled(!prefs.enable3DMode));
+  }
 
   // Controles de Fundo
   bgModeSelect.addEventListener('change', async () => {

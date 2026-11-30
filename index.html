@@ -50,6 +50,20 @@
       <div class="left-scroll">
         <!-- ABA 1: BANCO DE IMAGENS / VÍDEOS DE FUNDO -->
         <section class="tab-pane active" id="pane-backgrounds">
+          <div class="config-card" style="border-color: rgba(37, 244, 238, 0.45); background: linear-gradient(135deg, rgba(37,244,238,0.08), rgba(254,44,85,0.08));">
+            <div class="card-head">
+              <span class="card-title">🧱 Mundo 3D de Bonequinhos (Inteligente)</span>
+              <span class="val-pill" id="storyboard-3d-info">Desativado</span>
+            </div>
+            <p class="card-sub">
+              Cria automaticamente a cidade, quarto, câmera cinematográfica e bonequinhos 3D com expressões que acompanham o seu roteiro (estilo @poderirvem)!
+            </p>
+            <label class="toggle-line" style="margin-top:4px; padding:6px 10px; border-radius:10px; background:rgba(0,0,0,0.28);">
+              <span style="font-weight:600; color:#fff;">Ativar Cenário 3D + Bonequinhos pelo Roteiro</span>
+              <input type="checkbox" id="enable-3d-mode-toggle" />
+            </label>
+          </div>
+
           <div class="config-card">
             <div class="card-head">
               <span class="card-title">🎬 Vídeos Satisfatórios Prontos (HD Real)</span>
@@ -523,6 +537,9 @@
             <button class="btn btn-primary btn-giant" id="build-video-btn">
               ⚡ Montar Vídeo
             </button>
+            <button class="btn" id="quick-3d-btn" title="Ativar ou desativar o Mundo 3D de Bonequinhos (estilo @poderirvem)">
+              🧱 Mundo 3D: OFF
+            </button>
             <button class="btn" id="reroll-bg-btn" title="Sortear outros fundos da sua biblioteca">
               🔀 Novo Fundo
             </button>
@@ -627,10 +644,12 @@
 
   <div class="toast" id="toast"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="db.js"></script>
   <script src="tts.js"></script>
   <script src="music.js"></script>
   <script src="presets-bg.js"></script>
+  <script src="scene3d.js"></script>
   <script src="renderer.js"></script>
   <script src="app.js"></script>
 </body>

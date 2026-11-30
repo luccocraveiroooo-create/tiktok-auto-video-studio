@@ -291,7 +291,8 @@
   }
 
   const DEFAULT_PREFS = {
-    // Fundo (Jogos 3D / Fantasia RPG / Ação HD)
+    // Fundo (Jogos 3D / Fantasia RPG / Ação HD + Modo Mundo 3D de Bonequinhos)
+    enable3DMode: false,    // true = Cenário 3D Inteligente com Bonequinhos (Three.js, estilo @poderirvem)
     enabledPresetBgs: [
       'game-dragon-1',
       'game-dragon-2',
