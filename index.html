@@ -50,6 +50,44 @@
       <div class="left-scroll">
         <!-- ABA 1: BANCO DE IMAGENS / VÍDEOS DE FUNDO -->
         <section class="tab-pane active" id="pane-backgrounds">
+          <div class="config-card" style="border-color: rgba(168, 85, 247, 0.55); background: linear-gradient(135deg, rgba(168,85,247,0.12), rgba(254,44,85,0.08));">
+            <div class="card-head">
+              <span class="card-title">🎨 Cenas Cinematográficas por IA (Grátis)</span>
+              <span class="val-pill" id="ai-scenes-info">Desativado</span>
+            </div>
+            <p class="card-sub">
+              Cria cenas únicas nível filme 3D / Pixar / Terror sob medida para cada frase do seu roteiro, com movimento de câmera e efeitos de chuva/suspense ao vivo — 100% grátis!
+            </p>
+            <label class="toggle-line" style="margin-top:4px; padding:6px 10px; border-radius:10px; background:rgba(0,0,0,0.3);">
+              <span style="font-weight:600; color:#fff;">Ativar Cenas Cinematográficas por IA</span>
+              <input type="checkbox" id="enable-ai-scenes-toggle" />
+            </label>
+            <div class="field" style="margin-top:6px;">
+              <label for="ai-style-select">Estilo Visual das Cenas</label>
+              <select id="ai-style-select">
+                <option value="pixar-dark">🎬 Animação 3D Pixar Sombria (Viral)</option>
+                <option value="horror-cinema">👻 Terror Cinemático Realista (Filme 8K)</option>
+                <option value="roblox-hd">🧱 Diorama 3D Estilizado HD (Blender Pro)</option>
+                <option value="anime-dark">🎌 Anime Dark Cinematográfico</option>
+              </select>
+            </div>
+            <div style="display:flex; gap:6px; margin-top:4px;">
+              <button class="btn btn-sm btn-cyan" id="generate-ai-scenes-btn" type="button" style="flex:1;">✨ Gerar / Regerar Cenas IA</button>
+            </div>
+            <div class="media-grid" id="ai-scenes-grid" style="margin-top:8px; display:none;"></div>
+            <details style="margin-top:6px; font-size:0.74rem; color:var(--text-secondary);">
+              <summary style="cursor:pointer;">⚙️ Chave gratuita opcional (ainda mais rápido, sem fila)</summary>
+              <div class="field" style="margin-top:6px;">
+                <label for="ai-hf-key-input">Hugging Face Token grátis (opcional)</label>
+                <input type="password" id="ai-hf-key-input" placeholder="hf_... (deixe vazio para usar servidor grátis)" />
+              </div>
+              <div class="field" style="margin-top:4px;">
+                <label for="ai-gemini-key-input">Google Gemini API Key (opcional)</label>
+                <input type="password" id="ai-gemini-key-input" placeholder="AIza... (deixe vazio para usar servidor grátis)" />
+              </div>
+            </details>
+          </div>
+
           <div class="config-card" style="border-color: rgba(37, 244, 238, 0.45); background: linear-gradient(135deg, rgba(37,244,238,0.08), rgba(254,44,85,0.08));">
             <div class="card-head">
               <span class="card-title">🧱 Mundo 3D de Bonequinhos (Inteligente)</span>
@@ -537,6 +575,9 @@
             <button class="btn btn-primary btn-giant" id="build-video-btn">
               ⚡ Montar Vídeo
             </button>
+            <button class="btn" id="quick-ai-btn" title="Ativar Cenas Cinematográficas Geradas por IA (100% Grátis)">
+              🎨 Cenas IA: OFF
+            </button>
             <button class="btn" id="quick-3d-btn" title="Ativar ou desativar o Mundo 3D de Bonequinhos (estilo @poderirvem)">
               🧱 Mundo 3D: OFF
             </button>
@@ -650,6 +691,7 @@
   <script src="music.js"></script>
   <script src="presets-bg.js"></script>
   <script src="scene3d.js"></script>
+  <script src="ai-scenes.js"></script>
   <script src="renderer.js"></script>
   <script src="app.js"></script>
 </body>

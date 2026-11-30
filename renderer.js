@@ -109,8 +109,9 @@
   async function loadSceneAssets(backgroundRecords, logoRecord, prefs) {
     const loadedScenes = [];
     const use3D = !!(prefs && prefs.enable3DMode && window.Studio3D && window.Studio3D.isAvailable());
+    const useAI = !!(prefs && prefs.enableAIScenes && window.StudioAIScenes);
 
-    if (!use3D) {
+    if (!use3D && !useAI) {
       const uploadedItems = (backgroundRecords || []).map((rec) => ({ kind: 'upload', rec }));
       const presetItems =
         window.StudioPresetBGs && Array.isArray(prefs.enabledPresetBgs)
@@ -558,14 +559,19 @@
   /**
    * Renderiza 1 frame completo em 1080x1920.
    */
-  function renderFrame({ ctx, timeSec, totalDuration, assets, timeline, forcedWordIndex, prefs, isExport, partBadgeText, storyboard3D = null }) {
+  function renderFrame({ ctx, timeSec, totalDuration, assets, timeline, forcedWordIndex, prefs, isExport, partBadgeText, storyboard3D = null, aiScenes = null }) {
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
+    const renderedAI =
+      !!(prefs && prefs.enableAIScenes && window.StudioAIScenes && Array.isArray(aiScenes) && aiScenes.length > 0) &&
+      window.StudioAIScenes.drawAISceneFrame(ctx, WIDTH, HEIGHT, timeSec, aiScenes);
+
     const rendered3D =
+      !renderedAI &&
       !!(prefs && prefs.enable3DMode && window.Studio3D && window.Studio3D.isAvailable()) &&
       window.Studio3D.draw3DScene(ctx, timeSec, storyboard3D);
 
-    if (!rendered3D) {
+    if (!renderedAI && !rendered3D) {
       const scenes = assets ? assets.scenes : [];
       if (scenes.length === 0) {
         drawFallbackBackground(ctx, timeSec);
@@ -592,8 +598,8 @@
       }
     }
 
-    // Overlay de escurecimento para contraste das legendas (no Modo 3D já aplicamos vinheta cinematográfica limpa)
-    if (!rendered3D) {
+    // Overlay de escurecimento para contraste das legendas (Cenas IA e Modo 3D já aplicam vinheta cinematográfica limpa)
+    if (!renderedAI && !rendered3D) {
       const overlayAlpha = Math.max(0, Math.min(0.88, Number(prefs.overlayOpacity) || 0.45));
       if (overlayAlpha > 0) {
         const vg = ctx.createRadialGradient(WIDTH / 2, HEIGHT / 2, WIDTH * 0.25, WIDTH / 2, HEIGHT / 2, HEIGHT * 0.72);
@@ -634,6 +640,7 @@
     musicBuffer = null,
     partBadgeText = '',
     storyboard3D = null,
+    aiScenes = null,
     captureTabAudio = false,
     onProgress,
     signal
@@ -795,7 +802,8 @@
         prefs,
         isExport: true,
         partBadgeText,
-        storyboard3D
+        storyboard3D,
+        aiScenes
       });
 
       startPerf = performance.now();
@@ -856,7 +864,8 @@
           prefs,
           isExport: true,
           partBadgeText,
-          storyboard3D
+          storyboard3D,
+          aiScenes
         });
 
         if (onProgress) {

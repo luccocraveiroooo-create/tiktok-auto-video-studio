@@ -291,8 +291,12 @@
   }
 
   const DEFAULT_PREFS = {
-    // Fundo (Jogos 3D / Fantasia RPG / Ação HD + Modo Mundo 3D de Bonequinhos)
-    enable3DMode: false,    // true = Cenário 3D Inteligente com Bonequinhos (Three.js, estilo @poderirvem)
+    // Fundo (Jogos 3D / Fantasia RPG / Ação HD + Modo Mundo 3D + Modo Cenas por IA)
+    enable3DMode: false,      // true = Cenário 3D Inteligente com Bonequinhos (Three.js, estilo @poderirvem)
+    enableAIScenes: false,    // true = Cenas Cinematográficas Geradas por IA (100% Grátis)
+    aiSceneStyle: 'pixar-dark',
+    aiGeminiKey: '',
+    aiHfKey: '',
     enabledPresetBgs: [
       'game-dragon-1',
       'game-dragon-2',

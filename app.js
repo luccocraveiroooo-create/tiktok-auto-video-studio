@@ -14,6 +14,9 @@
   let loadedAssets = null;
   let currentTrack = null;
   let currentStoryboard3D = null;
+  let currentAIScenes = null;
+  let currentAIScenesKey = '';
+  let isGeneratingAI = false;
   let previewTime = 0;
   let isPlaying = false;
   let isExporting = false;
@@ -41,6 +44,14 @@
 
   const storageStatusText = $('storage-status-text');
   const bgCountBadge = $('bg-count-badge');
+  const enableAIScenesToggle = $('enable-ai-scenes-toggle');
+  const aiScenesInfo = $('ai-scenes-info');
+  const aiStyleSelect = $('ai-style-select');
+  const generateAIScenesBtn = $('generate-ai-scenes-btn');
+  const aiScenesGrid = $('ai-scenes-grid');
+  const aiHfKeyInput = $('ai-hf-key-input');
+  const aiGeminiKeyInput = $('ai-gemini-key-input');
+  const quickAIBtn = $('quick-ai-btn');
   const enable3DModeToggle = $('enable-3d-mode-toggle');
   const storyboard3DInfo = $('storyboard-3d-info');
   const quick3DBtn = $('quick-3d-btn');
@@ -201,9 +212,12 @@
   function updateStorageBadge() {
     const presetCount = getEnabledPresetCount();
     const total = backgrounds.length + presetCount;
-    bgCountBadge.textContent = prefs.enable3DMode ? '3D' : total;
+    bgCountBadge.textContent = prefs.enableAIScenes ? 'IA' : (prefs.enable3DMode ? '3D' : total);
     const logoText = logoRecord ? 'Logo salva' : 'Sem logo';
-    if (prefs.enable3DMode) {
+    if (prefs.enableAIScenes) {
+      const ready = Array.isArray(currentAIScenes) ? currentAIScenes.filter((b) => b && b.img).length : 0;
+      storageStatusText.textContent = `🎨 Cenas IA ativas${ready ? ' (' + ready + ')' : ''} • ${logoText}`;
+    } else if (prefs.enable3DMode) {
       storageStatusText.textContent = `🧱 Mundo 3D ativo • ${logoText}`;
     } else {
       storageStatusText.textContent = `${total} fundo(s) ativo(s) • ${logoText}`;
@@ -211,21 +225,159 @@
   }
 
   function update3DModeUI() {
-    const on = !!prefs.enable3DMode;
-    if (enable3DModeToggle) enable3DModeToggle.checked = on;
-    const count = Array.isArray(currentStoryboard3D) ? currentStoryboard3D.length : 0;
+    const on3D = !!prefs.enable3DMode;
+    const onAI = !!prefs.enableAIScenes;
+    if (enable3DModeToggle) enable3DModeToggle.checked = on3D;
+    if (enableAIScenesToggle) enableAIScenesToggle.checked = onAI;
+
+    const count3D = Array.isArray(currentStoryboard3D) ? currentStoryboard3D.length : 0;
     if (storyboard3DInfo) {
-      storyboard3DInfo.textContent = on
-        ? (count > 0 ? `Ativo • ${count} cenas 3D` : 'Ativo')
+      storyboard3DInfo.textContent = on3D
+        ? (count3D > 0 ? `Ativo • ${count3D} cenas 3D` : 'Ativo')
         : 'Desativado';
     }
     if (quick3DBtn) {
-      quick3DBtn.textContent = on ? '🧱 Mundo 3D: ON' : '🧱 Mundo 3D: OFF';
-      quick3DBtn.style.borderColor = on ? 'rgba(37, 244, 238, 0.75)' : '';
-      quick3DBtn.style.color = on ? '#25f4ee' : '';
-      quick3DBtn.style.background = on ? 'rgba(37, 244, 238, 0.14)' : '';
+      quick3DBtn.textContent = on3D ? '🧱 Mundo 3D: ON' : '🧱 Mundo 3D: OFF';
+      quick3DBtn.style.borderColor = on3D ? 'rgba(37, 244, 238, 0.75)' : '';
+      quick3DBtn.style.color = on3D ? '#25f4ee' : '';
+      quick3DBtn.style.background = on3D ? 'rgba(37, 244, 238, 0.14)' : '';
+    }
+
+    const aiTotal = Array.isArray(currentAIScenes) ? currentAIScenes.length : 0;
+    const aiReady = Array.isArray(currentAIScenes) ? currentAIScenes.filter((b) => b && b.img).length : 0;
+    if (aiScenesInfo) {
+      aiScenesInfo.textContent = onAI
+        ? (aiReady > 0 ? `Ativo • ${aiReady}/${aiTotal} cenas` : 'Ativo • pronto p/ gerar')
+        : 'Desativado';
+    }
+    if (quickAIBtn) {
+      quickAIBtn.textContent = onAI ? '🎨 Cenas IA: ON' : '🎨 Cenas IA: OFF';
+      quickAIBtn.style.borderColor = onAI ? 'rgba(168, 85, 247, 0.85)' : '';
+      quickAIBtn.style.color = onAI ? '#e9d5ff' : '';
+      quickAIBtn.style.background = onAI ? 'rgba(168, 85, 247, 0.22)' : '';
     }
     updateStorageBadge();
+  }
+
+  function renderAIScenesGrid() {
+    if (!aiScenesGrid) return;
+    if (!Array.isArray(currentAIScenes) || currentAIScenes.length === 0) {
+      aiScenesGrid.style.display = 'none';
+      aiScenesGrid.innerHTML = '';
+      return;
+    }
+    aiScenesGrid.style.display = 'grid';
+    aiScenesGrid.innerHTML = '';
+    currentAIScenes.forEach((beat, idx) => {
+      const item = document.createElement('div');
+      item.className = 'media-item';
+      item.title = `Cena ${idx + 1}: ${beat.ptText || ''}`;
+      if (beat.dataUrl) {
+        const img = document.createElement('img');
+        img.src = beat.dataUrl;
+        img.alt = `Cena IA ${idx + 1}`;
+        item.appendChild(img);
+      } else {
+        const ph = document.createElement('div');
+        ph.style.cssText = 'width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:0.7rem;color:#cbd5e1;background:#0f172a;text-align:center;padding:4px;';
+        ph.textContent = beat.status === 'generating' ? '⏳ Gerando...' : (beat.status === 'error' ? '⚠️ Erro' : `Cena ${idx + 1}`);
+        item.appendChild(ph);
+      }
+      const badge = document.createElement('span');
+      badge.className = 'media-type';
+      badge.textContent = `#${idx + 1}`;
+      item.appendChild(badge);
+
+      const regen = document.createElement('button');
+      regen.className = 'media-del';
+      regen.type = 'button';
+      regen.title = 'Gerar nova imagem para esta cena';
+      regen.textContent = '↻';
+      regen.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (isGeneratingAI || isExporting) return;
+        beat.seed += 2027;
+        beat.status = 'generating';
+        beat.dataUrl = '';
+        beat.img = null;
+        renderAIScenesGrid();
+        try {
+          await window.StudioAIScenes.generateSingleScene(beat, prefs);
+          showToast(`Cena IA #${idx + 1} atualizada!`);
+        } catch (err) {
+          beat.status = 'error';
+          showToast(`Erro na cena #${idx + 1}: ${err.message}`);
+        }
+        renderAIScenesGrid();
+        update3DModeUI();
+        if (!isPlaying) drawStaticPreview();
+      });
+      item.appendChild(regen);
+      aiScenesGrid.appendChild(item);
+    });
+  }
+
+  function rescaleAIScenesTimeline(beats, timeline) {
+    if (!Array.isArray(beats) || beats.length === 0 || !timeline) return beats;
+    const totalDur = timeline.totalDuration || 40;
+    const speechDur = timeline.speechDuration || totalDur;
+    const weights = beats.map((b) => Math.max(4, String(b.ptText || '').split(/\s+/).length));
+    const sumW = weights.reduce((a, b) => a + b, 0) || 1;
+    let cursor = 0;
+    beats.forEach((b, idx) => {
+      const dur = (weights[idx] / sumW) * speechDur;
+      b.start = cursor;
+      b.end = idx === beats.length - 1 ? totalDur + 1 : cursor + dur;
+      cursor += dur;
+    });
+    return beats;
+  }
+
+  async function ensureAIScenesReady(scriptText, timeline, forceRegenerate = false, onStatus = null) {
+    if (!window.StudioAIScenes) return null;
+    const styleId = prefs.aiSceneStyle || 'pixar-dark';
+    const key = `${String(scriptText || '').trim()}::${styleId}`;
+    const hasReady = Array.isArray(currentAIScenes) && currentAIScenes.some((b) => b && b.img);
+
+    if (!forceRegenerate && key === currentAIScenesKey && hasReady) {
+      rescaleAIScenesTimeline(currentAIScenes, timeline);
+      update3DModeUI();
+      return currentAIScenes;
+    }
+
+    isGeneratingAI = true;
+    if (generateAIScenesBtn) {
+      generateAIScenesBtn.disabled = true;
+      generateAIScenesBtn.textContent = '⏳ Gerando Cenas IA...';
+    }
+    try {
+      const beats = window.StudioAIScenes.planScenes(scriptText, timeline, styleId);
+      currentAIScenes = beats;
+      currentAIScenesKey = key;
+      renderAIScenesGrid();
+      update3DModeUI();
+
+      await window.StudioAIScenes.generateAllScenes(beats, prefs, (done, total) => {
+        renderAIScenesGrid();
+        update3DModeUI();
+        if (onStatus) onStatus(done, total);
+        if (!isPlaying && !isExporting && done > 0) drawStaticPreview();
+      });
+
+      const okCount = beats.filter((b) => b && b.img).length;
+      if (okCount === 0) {
+        throw new Error('Os servidores gratuitos de imagem IA não responderam agora. Tente novamente em instantes ou adicione uma chave gratuita.');
+      }
+      return beats;
+    } finally {
+      isGeneratingAI = false;
+      if (generateAIScenesBtn) {
+        generateAIScenesBtn.disabled = false;
+        generateAIScenesBtn.textContent = '✨ Gerar / Regerar Cenas IA';
+      }
+      renderAIScenesGrid();
+      update3DModeUI();
+    }
   }
 
   function rebuildStoryboard3D(scriptText, timeline) {
@@ -284,6 +436,9 @@
 
   // ==================== SYNC PREFS TO UI ====================
   function applyPrefsToUI() {
+    if (aiStyleSelect) aiStyleSelect.value = prefs.aiSceneStyle || 'pixar-dark';
+    if (aiHfKeyInput) aiHfKeyInput.value = prefs.aiHfKey || '';
+    if (aiGeminiKeyInput) aiGeminiKeyInput.value = prefs.aiGeminiKey || '';
     update3DModeUI();
     bgModeSelect.value = prefs.bgMode;
     bgIntervalField.style.display = prefs.bgMode === 'cycle-random' ? 'flex' : 'none';
@@ -753,6 +908,13 @@
         });
         currentTrack = track;
         const batchStoryboard3D = rebuildStoryboard3D(script, track.timeline);
+        let batchAIScenes = null;
+        if (prefs.enableAIScenes && window.StudioAIScenes) {
+          batchAIScenes = await ensureAIScenesReady(script, track.timeline, true, (done, tot) => {
+            logEls[i].textContent = `🎨 Vídeo ${numStr}/${totalCount} — Gerando cena IA ${done}/${tot}...`;
+            setProgress(Math.round(((i + 0.15 + 0.2 * (done / Math.max(1, tot))) / totalCount) * 100), `Lote ${numStr}/${totalCount}: Cena IA ${done}/${tot}...`);
+          });
+        }
 
         const batchBadge = prefs.partMode === 'manual' ? getActivePartBadge() : '';
         const batchSuffix = prefs.partMode === 'manual' ? getActivePartFileSuffix() : '';
@@ -765,6 +927,7 @@
           musicBuffer: videoMusicBuffer,
           partBadgeText: batchBadge,
           storyboard3D: batchStoryboard3D,
+          aiScenes: batchAIScenes,
           captureTabAudio: false,
           signal: exportAbortCtrl.signal,
           onProgress: (pct, elapsed, total) => {
@@ -874,12 +1037,16 @@
   }
 
   function syncLive3DIdleLoop() {
-    const shouldRun =
+    const hasReadyAI =
+      !!prefs.enableAIScenes &&
+      window.StudioAIScenes &&
+      Array.isArray(currentAIScenes) &&
+      currentAIScenes.some((b) => b && b.img);
+    const has3D =
       !!prefs.enable3DMode &&
-      !isPlaying &&
-      !isExporting &&
       window.Studio3D &&
       window.Studio3D.isAvailable();
+    const shouldRun = (hasReadyAI || has3D) && !isPlaying && !isExporting;
 
     if (!shouldRun) {
       stopLive3DIdleLoop();
@@ -891,7 +1058,7 @@
     const baseTime = currentTrack ? previewTime : 0;
 
     const step = (now) => {
-      if (!prefs.enable3DMode || isPlaying || isExporting) {
+      if ((!prefs.enable3DMode && !prefs.enableAIScenes) || isPlaying || isExporting) {
         live3DIdleRafId = null;
         return;
       }
@@ -911,7 +1078,8 @@
         prefs,
         isExport: false,
         partBadgeText: getActivePartBadge(),
-        storyboard3D: currentStoryboard3D
+        storyboard3D: currentStoryboard3D,
+        aiScenes: currentAIScenes
       });
       live3DIdleRafId = requestAnimationFrame(step);
     };
@@ -931,7 +1099,8 @@
       prefs,
       isExport: false,
       partBadgeText: getActivePartBadge(),
-      storyboard3D: currentStoryboard3D
+      storyboard3D: currentStoryboard3D,
+      aiScenes: currentAIScenes
     });
     syncLive3DIdleLoop();
   }
@@ -961,8 +1130,16 @@
         script,
         prefs,
         uploadedAudioFile,
-        onStatus: (msg) => setProgress(55, msg)
+        onStatus: (msg) => setProgress(45, msg)
       });
+
+      if (prefs.enableAIScenes && window.StudioAIScenes) {
+        setProgress(52, '🎨 Gerando cenas cinematográficas por IA (100% grátis)...');
+        await ensureAIScenesReady(script, currentTrack.timeline, false, (done, total) => {
+          const pct = 52 + Math.round((done / Math.max(1, total)) * 44);
+          setProgress(pct, `🎨 Gerando cena cinematográfica por IA (${done}/${total})...`);
+        });
+      }
 
       previewTime = 0;
       previewForcedWordIdx = null;
@@ -981,7 +1158,10 @@
       const partTxt = badgeNow ? ` (${badgeNow})` : '';
       exportVideoBtn.textContent = `⬇️ Baixar Vídeo${partTxt} (.${fmt.ext.toUpperCase()})`;
 
-      const sceneCount = prefs.enable3DMode
+      const aiReadyCount = Array.isArray(currentAIScenes) ? currentAIScenes.filter((b) => b && b.img).length : 0;
+      const sceneCount = prefs.enableAIScenes
+        ? `${aiReadyCount} cenas IA`
+        : prefs.enable3DMode
         ? (currentStoryboard3D ? `${currentStoryboard3D.length} cenas 3D` : 'Mundo 3D')
         : `${(loadedAssets ? loadedAssets.scenes.length : 0) || 'fundo padrão'} cena(s)`;
       const modeLabel =
@@ -1106,7 +1286,8 @@
           prefs,
           isExport: false,
           partBadgeText: getActivePartBadge(),
-          storyboard3D: currentStoryboard3D
+          storyboard3D: currentStoryboard3D,
+          aiScenes: currentAIScenes
         });
         updatePreviewTimeUI(previewTime, currentTrack.totalDuration);
 
@@ -1155,7 +1336,8 @@
           prefs,
           isExport: false,
           partBadgeText: getActivePartBadge(),
-          storyboard3D: currentStoryboard3D
+          storyboard3D: currentStoryboard3D,
+          aiScenes: currentAIScenes
         });
         updatePreviewTimeUI(previewTime, displayTotal);
         previewRafId = requestAnimationFrame(loop);
@@ -1206,6 +1388,7 @@
         musicBuffer,
         partBadgeText: badge,
         storyboard3D: currentStoryboard3D,
+        aiScenes: currentAIScenes,
         captureTabAudio,
         signal: exportAbortCtrl.signal,
         onProgress: (pct, elapsed, total) => {
@@ -1297,6 +1480,12 @@
         });
         currentTrack = track;
         const partStoryboard3D = rebuildStoryboard3D(partScript, track.timeline);
+        let partAIScenes = null;
+        if (prefs.enableAIScenes && window.StudioAIScenes) {
+          partAIScenes = await ensureAIScenesReady(partScript, track.timeline, true, (done, tot) => {
+            setProgress(Math.round(((i + 0.25 * (done / Math.max(1, tot))) / count) * 100), `${badge}: Cena IA ${done}/${tot}...`);
+          });
+        }
 
         const result = await StudioRenderer.exportVideo({
           canvas,
@@ -1306,6 +1495,7 @@
           musicBuffer,
           partBadgeText: badge,
           storyboard3D: partStoryboard3D,
+          aiScenes: partAIScenes,
           captureTabAudio: false,
           signal: exportAbortCtrl.signal,
           onProgress: (pct, elapsed, total) => {
@@ -1393,9 +1583,10 @@
     showToast('Biblioteca de fundos limpa.');
   });
 
-  // Modo Mundo 3D de Bonequinhos (Three.js)
+  // Modo Mundo 3D de Bonequinhos (Three.js) e Modo 3: Cenas Cinematográficas por IA
   async function set3DModeEnabled(enabled) {
     prefs.enable3DMode = !!enabled;
+    if (prefs.enable3DMode) prefs.enableAIScenes = false;
     StudioDB.savePrefs(prefs);
     const batch = parseBatchScripts(scriptInput.value);
     const text = batch.length >= 2 ? batch[0] : getActivePartScript();
@@ -1403,6 +1594,75 @@
     await reloadVisualAssets();
     drawStaticPreview();
     showToast(prefs.enable3DMode ? '🧱 Modo Mundo 3D de Bonequinhos ATIVADO!' : '🎬 Voltando para vídeos de fundo HD.');
+  }
+
+  async function setAIScenesEnabled(enabled) {
+    prefs.enableAIScenes = !!enabled;
+    if (prefs.enableAIScenes) prefs.enable3DMode = false;
+    StudioDB.savePrefs(prefs);
+    update3DModeUI();
+    await reloadVisualAssets();
+    drawStaticPreview();
+    showToast(
+      prefs.enableAIScenes
+        ? '🎨 Cenas Cinematográficas por IA ATIVADAS! Clique em "Montar Vídeo" ou "Gerar Cenas IA".'
+        : '🎬 Modo Cenas IA desativado.'
+    );
+  }
+
+  if (enableAIScenesToggle) {
+    enableAIScenesToggle.addEventListener('change', () => setAIScenesEnabled(enableAIScenesToggle.checked));
+  }
+  if (quickAIBtn) {
+    quickAIBtn.addEventListener('click', () => setAIScenesEnabled(!prefs.enableAIScenes));
+  }
+  if (aiStyleSelect) {
+    aiStyleSelect.addEventListener('change', () => {
+      prefs.aiSceneStyle = aiStyleSelect.value;
+      currentAIScenesKey = '';
+      StudioDB.savePrefs(prefs);
+    });
+  }
+  if (aiHfKeyInput) {
+    aiHfKeyInput.addEventListener('input', () => {
+      prefs.aiHfKey = aiHfKeyInput.value;
+      StudioDB.savePrefs(prefs);
+    });
+  }
+  if (aiGeminiKeyInput) {
+    aiGeminiKeyInput.addEventListener('input', () => {
+      prefs.aiGeminiKey = aiGeminiKeyInput.value;
+      StudioDB.savePrefs(prefs);
+    });
+  }
+  if (generateAIScenesBtn) {
+    generateAIScenesBtn.addEventListener('click', async () => {
+      const script = getActivePartScript();
+      if (!script) {
+        showToast('Cole seu roteiro primeiro!');
+        scriptInput.focus();
+        return;
+      }
+      if (!prefs.enableAIScenes) {
+        prefs.enableAIScenes = true;
+        prefs.enable3DMode = false;
+        StudioDB.savePrefs(prefs);
+        update3DModeUI();
+      }
+      try {
+        const tl = currentTrack ? currentTrack.timeline : getPreviewTimeline();
+        setProgress(10, '🎨 Gerando cenas cinematográficas por IA (grátis)...');
+        await ensureAIScenesReady(script, tl, true, (done, total) => {
+          setProgress(10 + Math.round((done / Math.max(1, total)) * 88), `🎨 Gerando cena IA ${done}/${total}...`);
+        });
+        setProgress(100, '🎨 Cenas cinematográficas por IA prontas!');
+        showToast('Cenas IA geradas! Confira no preview ou clique em Montar Vídeo.');
+        drawStaticPreview();
+      } catch (err) {
+        setProgress(0, 'Erro IA: ' + err.message);
+        showToast(err.message);
+      }
+    });
   }
 
   if (enable3DModeToggle) {
