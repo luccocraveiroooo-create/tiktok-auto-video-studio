@@ -295,6 +295,7 @@
     enable3DMode: false,      // true = Cenário 3D Inteligente com Bonequinhos (Three.js, estilo @poderirvem)
     enableAIScenes: false,    // true = Cenas Cinematográficas Geradas por IA (100% Grátis)
     aiSceneStyle: 'pixar-dark',
+    aiScenePace: 'fast',      // 'fast' (4-5s viral, 12-14 cenas) | 'normal' (8s, 7-8 cenas)
     aiGeminiKey: '',
     aiHfKey: '',
     enabledPresetBgs: [
@@ -342,9 +343,11 @@
     subtitleOutline: 14,
     showSafeZones: false,
 
-    // Música de Fundo (Trilha Suave)
+    // Música de Fundo (Trilha Suave) + Efeitos Sonoros Automáticos (SFX)
     musicTrack: 'aesthetic-snowfall', // none | aesthetic-snowfall | piano-emocional | lofi-suave | suspense-dark | motivacional | custom
     musicVolume: 18,                  // 0 a 50 (%)
+    enableSFX: true,                  // SFX sincronizados com palavras do roteiro (batidas, celular, susto, trovão, rangido)
+    sfxVolume: 68,                    // 0 a 100 (%)
 
     // Partes (Parte 1, 2 ou 3)
     partMode: 'single',         // 'single' | 'split-2' | 'split-3' | 'manual'

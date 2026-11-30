@@ -47,13 +47,24 @@
   }
 
   /**
-   * Converte o trecho em português em uma descrição visual cinematográfica rica em inglês.
+   * Converte o trecho em português em uma descrição visual cinematográfica rica em inglês,
+   * variando enquadramentos automaticamente para manter cortes rápidos super dinâmicos.
    */
-  function buildVisualPrompt(ptText, protagonist, isHorrorStory, progress, styleObj) {
+  const CAMERA_ANGLES = [
+    'dramatic wide cinematic shot',
+    'tense medium close-up shot',
+    'suspenseful over-the-shoulder angle',
+    'cinematic low-angle shot',
+    'intense close-up portrait framing',
+    'atmospheric side-angle shot'
+  ];
+
+  function buildVisualPrompt(ptText, protagonist, isHorrorStory, progress, styleObj, sceneIdx = 0) {
     const s = String(ptText || '').toLowerCase();
+    const angle = CAMERA_ANGLES[sceneIdx % CAMERA_ANGLES.length];
     let sceneDesc = '';
     let vfx = 'dust';
-    let motion = 'zoom-in';
+    let motion = sceneIdx % 2 === 0 ? 'zoom-in' : 'pan-right';
 
     if (/durante o dia|manhã|manha|sol|colorid|viaduto|vizinhos simpátic/.test(s)) {
       sceneDesc = `Wide cinematic establishing shot of ${protagonist} walking along a charming sunny Brazilian suburban street with colorful painted houses, lush green trees, cars passing under a concrete overpass bridge, bright blue sky with soft clouds`;
@@ -63,23 +74,29 @@
       sceneDesc = `Terrifying dramatic close-up inside a dark moonlit bedroom, a wooden wardrobe closet door slowly creaking slightly ajar, pitch black gap inside revealing two eerie faint glowing eyes staring out in the darkness, dramatic cold blue and faint crimson rim lighting, pure suspense`;
       vfx = 'horror-red';
       motion = 'dramatic-push';
+    } else if (/morreu|três anos|tres anos|horrível|horrivel|lembrei/.test(s)) {
+      sceneDesc = `Haunting dramatic close-up of ${protagonist} pale with pure shock in a dimly lit bedroom, eyes wide open realizing a chilling truth, cold blue shadows and eerie vignette behind, framed old family photo blurred on nightstand`;
+      vfx = 'horror-red';
+      motion = 'dramatic-push';
     } else if (/celular|mensagem|apitou|tela|mãe|mae/.test(s)) {
-      sceneDesc = `Tense cinematic close-up of ${protagonist} sitting on a bed in a pitch dark bedroom at midnight, face illuminated by the eerie blue glow of a smartphone screen held in trembling hands, wide shocked terrified eyes, deep bedroom shadows behind`;
+      sceneDesc = `${angle} of ${protagonist} sitting on a bed in a pitch dark bedroom at midnight, face illuminated by the eerie blue glow of a smartphone screen held in trembling hands, wide shocked terrified eyes, deep bedroom shadows behind`;
       vfx = 'dust';
       motion = 'zoom-in';
     } else if (/figura|pálid|palid|sorriso|sem piscar|criatura|entidade|monstro|vulto|rosto|própria voz|propria voz/.test(s)) {
-      sceneDesc = `Bone-chilling horror reveal shot, an unnaturally tall gaunt pale shadow figure in a dark coat standing beneath a flickering foggy streetlamp at midnight, hollow dark eyes and an unsettling wide eerie smile staring straight ahead through dark mist, dramatic red and cold blue rim lighting`;
+      sceneDesc = sceneIdx % 2 === 0
+        ? `Bone-chilling horror reveal shot, an unnaturally tall gaunt pale shadow figure in a dark coat standing beneath a flickering foggy streetlamp at midnight, hollow dark eyes and an unsettling wide eerie smile staring straight ahead through dark mist, dramatic red and cold blue rim lighting`
+        : `Extreme haunting close-up of a terrifying pale shadowy creature face emerging from dense dark midnight fog, hollow dark eyes with tiny white pinpoints and an impossible eerie grin, dramatic crimson and moonlight rim lighting`;
       vfx = 'horror-red';
       motion = 'dramatic-push';
     } else if (/janela|vidro|cortina|fresta|batidas|toc, toc/.test(s)) {
-      sceneDesc = `Suspenseful over-the-shoulder shot of ${protagonist} trembling inside a dark bedroom peeking cautiously through slightly parted window curtains at midnight, misty dark street outside the glass window with a faint shadowy silhouette lurking near a flickering streetlamp, eerie moonlight beams`;
+      sceneDesc = `${angle} of ${protagonist} trembling inside a dark bedroom peeking cautiously through slightly parted window curtains at midnight, misty dark street outside the glass window with a faint shadowy silhouette lurking near a flickering streetlamp, eerie moonlight beams`;
       vfx = 'rain-night';
       motion = 'dramatic-push';
     } else if (/poste|piscaram|piscar|rua inteira|escura|meia-noite|regra|silêncio|silencio/.test(s)) {
-      sceneDesc = `Eerie atmospheric wide shot of a deserted quiet suburban street at midnight, old streetlamps flickering in thick rolling mist, dark silhouettes of houses with unlit windows, ${protagonist} standing alone on the wet sidewalk looking back nervously, full moon in dark cloudy sky`;
+      sceneDesc = `${angle} of a deserted quiet suburban street at midnight, old streetlamps flickering in thick rolling mist, dark silhouettes of houses with unlit windows, ${protagonist} standing alone on the wet sidewalk looking back nervously, full moon in dark cloudy sky`;
       vfx = 'rain-night';
       motion = 'pan-right';
-    } else if (/corri|trancar|porta|congelei|pânico|panico|tremend|horrível|horrivel/.test(s)) {
+    } else if (/corri|trancar|porta|congelei|pânico|panico|tremend/.test(s)) {
       sceneDesc = `Dramatic intense close-up of ${protagonist} frozen in absolute terror inside a dimly lit dark bedroom hallway, hand gripping a wooden door handle, sweating face with wide horrified eyes looking toward a dark doorway, dramatic shadows and cinematic tension`;
       vfx = 'horror-red';
       motion = 'zoom-out';
@@ -92,15 +109,15 @@
       vfx = 'dust';
       motion = 'zoom-in';
     } else if (/escola|corredor|hospital|quarto|casa|sala/.test(s)) {
-      sceneDesc = `Atmospheric cinematic shot of ${protagonist} inside a dimly lit quiet room at night, dramatic shadows stretching across wooden floor, moody window light`;
+      sceneDesc = `${angle} of ${protagonist} inside a dimly lit quiet room at night, dramatic shadows stretching across wooden floor, moody window light`;
       vfx = 'dust';
       motion = 'pan-left';
-    } else if (isHorrorStory || progress > 0.4) {
-      sceneDesc = `Suspenseful dark cinematic shot of ${protagonist} in a shadowy foggy neighborhood at night, mysterious flickering streetlamp light, haunting eerie atmosphere`;
+    } else if (isHorrorStory || progress > 0.35) {
+      sceneDesc = `${angle} of ${protagonist} in a shadowy foggy neighborhood at night, mysterious flickering streetlamp light, haunting eerie atmosphere`;
       vfx = 'rain-night';
-      motion = progress % 2 === 0 ? 'zoom-in' : 'pan-right';
+      motion = sceneIdx % 2 === 0 ? 'zoom-in' : 'pan-right';
     } else {
-      sceneDesc = `Vibrant cinematic storytelling scene featuring ${protagonist} in an atmospheric detailed city neighborhood at golden hour, expressive emotion, rich depth of field`;
+      sceneDesc = `${angle} featuring ${protagonist} in an atmospheric detailed city neighborhood at golden hour, expressive emotion, rich depth of field`;
       vfx = 'none';
       motion = 'zoom-in';
     }
@@ -113,9 +130,11 @@
   }
 
   /**
-   * Agrupa o roteiro em 6 a 9 cenas cinematográficas balanceadas sincronizadas com a duração exata.
+   * Divide o roteiro em cenas cinematográficas sincronizadas:
+   * - pace='fast' (padrão viral): 11 a 14 cenas trocando a cada ~4-5 segundos!
+   * - pace='normal': 7 a 8 cenas trocando a cada ~8 segundos.
    */
-  function planScenes(script, timeline, styleId = 'pixar-dark') {
+  function planScenes(script, timeline, styleId = 'pixar-dark', pace = 'fast') {
     const clean = String(script || '').replace(/\r\n/g, '\n').trim();
     const totalDur = (timeline && timeline.totalDuration) || 40;
     const speechDur = (timeline && timeline.speechDuration) || totalDur;
@@ -128,17 +147,36 @@
       .map((s) => s.trim())
       .filter(Boolean);
 
-    // Agrupa frases muito curtas para manter entre 6 e 9 cenas ricas (ideal para ritmo viral + geração rápida!)
-    const maxScenes = 9;
+    const isFast = pace !== 'normal';
+    const secPerScene = isFast ? 4.8 : 8.2;
+    const maxScenes = isFast ? 14 : 8;
+    const minScenes = isFast ? Math.min(rawSentences.length, 6) : Math.min(rawSentences.length, 4);
+    const desiredCount = Math.max(minScenes, Math.min(maxScenes, Math.round(speechDur / secPerScene)));
+
+    // Expande frases muito longas por vírgula se precisarmos de mais cenas para manter o ritmo de 4-5s!
+    let atomicUnits = [];
+    rawSentences.forEach((sent) => {
+      const words = sent.split(/\s+/).filter(Boolean);
+      if (isFast && words.length >= 22 && sent.includes(',')) {
+        const mid = Math.floor(sent.length / 2);
+        const commaIdx = sent.indexOf(',', Math.floor(mid * 0.65));
+        if (commaIdx > 12 && commaIdx < sent.length - 12) {
+          atomicUnits.push(sent.slice(0, commaIdx + 1).trim());
+          atomicUnits.push(sent.slice(commaIdx + 1).trim());
+          return;
+        }
+      }
+      atomicUnits.push(sent);
+    });
+
     let groups = [];
-    if (rawSentences.length <= maxScenes) {
-      groups = rawSentences.map((s) => s);
+    if (atomicUnits.length <= desiredCount) {
+      groups = atomicUnits;
     } else {
-      const targetCount = 8;
-      for (let i = 0; i < targetCount; i++) {
-        const a = Math.floor((i * rawSentences.length) / targetCount);
-        const b = Math.floor(((i + 1) * rawSentences.length) / targetCount);
-        const joined = rawSentences.slice(a, Math.max(a + 1, b)).join(' ').trim();
+      for (let i = 0; i < desiredCount; i++) {
+        const a = Math.floor((i * atomicUnits.length) / desiredCount);
+        const b = Math.floor(((i + 1) * atomicUnits.length) / desiredCount);
+        const joined = atomicUnits.slice(a, Math.max(a + 1, b)).join(' ').trim();
         if (joined) groups.push(joined);
       }
     }
@@ -154,7 +192,7 @@
       const end = idx === groups.length - 1 ? totalDur + 1 : cursor + dur;
       cursor += dur;
       const progress = idx / Math.max(1, groups.length - 1);
-      const spec = buildVisualPrompt(ptText, protagonist, isHorrorStory, progress, styleObj);
+      const spec = buildVisualPrompt(ptText, protagonist, isHorrorStory, progress, styleObj, idx);
       return {
         index: idx,
         ptText,
@@ -234,10 +272,12 @@
         }
         beat.status = 'generating';
         if (onProgress) onProgress(done, total, beat);
+        if (myIdx > 0) await new Promise((r) => setTimeout(r, 250));
         try {
           await generateSingleScene(beat, prefs);
         } catch (err) {
           console.warn(`Cena IA #${myIdx + 1} falhou, tentando novamente...`, err);
+          await new Promise((r) => setTimeout(r, 700));
           try {
             beat.seed += 1337;
             await generateSingleScene(beat, prefs);
@@ -385,13 +425,21 @@
 
     drawImageWithMotion(ctx, beat.img, width, height, progress, beat.motion, 1.0, timeSec);
 
-    // Crossfade cinematográfico suave (0.55s) para a próxima cena IA!
-    const fadeWindow = 0.55;
+    // Crossfade cinematográfico ágil (0.38s) para ritmo viral de cortes rápidos!
+    const fadeWindow = 0.38;
     const timeLeft = dur - localT;
     if (timeLeft < fadeWindow && activeIdx + 1 < beats.length && beats[activeIdx + 1].img) {
       const nextBeat = beats[activeIdx + 1];
       const fadeAlpha = Math.max(0, Math.min(1, 1 - timeLeft / fadeWindow));
       drawImageWithMotion(ctx, nextBeat.img, width, height, 0.02 * fadeAlpha, nextBeat.motion, fadeAlpha, timeSec);
+    }
+
+    // Micro flash cinematográfico no início de cenas de impacto/terror
+    if (localT < 0.16 && activeIdx > 0 && beat.vfx === 'horror-red') {
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 235, 235, ${((1 - localT / 0.16) * 0.22).toFixed(3)})`;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
     }
 
     drawSceneVFX(ctx, width, height, timeSec, beat.vfx);

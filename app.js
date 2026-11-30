@@ -16,6 +16,7 @@
   let currentStoryboard3D = null;
   let currentAIScenes = null;
   let currentAIScenesKey = '';
+  let currentSFXEvents = [];
   let isGeneratingAI = false;
   let previewTime = 0;
   let isPlaying = false;
@@ -30,6 +31,7 @@
   let live3DIdleStartPerf = performance.now();
   let previewAudioSource = null;
   let previewMusicCtrl = null;
+  let previewSfxCtrl = null;
   let testMusicCtrl = null;
   let previewAudioStartCtx = 0;
   let previewAudioOffset = 0;
@@ -47,6 +49,7 @@
   const enableAIScenesToggle = $('enable-ai-scenes-toggle');
   const aiScenesInfo = $('ai-scenes-info');
   const aiStyleSelect = $('ai-style-select');
+  const aiPaceSelect = $('ai-pace-select');
   const generateAIScenesBtn = $('generate-ai-scenes-btn');
   const aiScenesGrid = $('ai-scenes-grid');
   const aiHfKeyInput = $('ai-hf-key-input');
@@ -118,6 +121,10 @@
   const customMusicName = $('custom-music-name');
   const musicVolRange = $('music-vol-range');
   const musicVolVal = $('music-vol-val');
+  const enableSfxToggle = $('enable-sfx-toggle');
+  const sfxVolRange = $('sfx-vol-range');
+  const sfxVolVal = $('sfx-vol-val');
+  const testSfxBtn = $('test-sfx-btn');
   const chunkPresets = $('chunk-presets');
   const highlightSwatches = $('highlight-swatches');
   const highlightColorPicker = $('highlight-color-picker');
@@ -336,7 +343,8 @@
   async function ensureAIScenesReady(scriptText, timeline, forceRegenerate = false, onStatus = null) {
     if (!window.StudioAIScenes) return null;
     const styleId = prefs.aiSceneStyle || 'pixar-dark';
-    const key = `${String(scriptText || '').trim()}::${styleId}`;
+    const pace = prefs.aiScenePace || 'fast';
+    const key = `${String(scriptText || '').trim()}::${styleId}::${pace}`;
     const hasReady = Array.isArray(currentAIScenes) && currentAIScenes.some((b) => b && b.img);
 
     if (!forceRegenerate && key === currentAIScenesKey && hasReady) {
@@ -351,7 +359,7 @@
       generateAIScenesBtn.textContent = '⏳ Gerando Cenas IA...';
     }
     try {
-      const beats = window.StudioAIScenes.planScenes(scriptText, timeline, styleId);
+      const beats = window.StudioAIScenes.planScenes(scriptText, timeline, styleId, pace);
       currentAIScenes = beats;
       currentAIScenesKey = key;
       renderAIScenesGrid();
@@ -437,8 +445,13 @@
   // ==================== SYNC PREFS TO UI ====================
   function applyPrefsToUI() {
     if (aiStyleSelect) aiStyleSelect.value = prefs.aiSceneStyle || 'pixar-dark';
+    if (aiPaceSelect) aiPaceSelect.value = prefs.aiScenePace || 'fast';
     if (aiHfKeyInput) aiHfKeyInput.value = prefs.aiHfKey || '';
     if (aiGeminiKeyInput) aiGeminiKeyInput.value = prefs.aiGeminiKey || '';
+    if (enableSfxToggle) enableSfxToggle.checked = prefs.enableSFX !== false;
+    const sVol = Number(prefs.sfxVolume ?? 68);
+    if (sfxVolRange) sfxVolRange.value = sVol;
+    if (sfxVolVal) sfxVolVal.textContent = `${sVol}%`;
     update3DModeUI();
     bgModeSelect.value = prefs.bgMode;
     bgIntervalField.style.display = prefs.bgMode === 'cycle-random' ? 'flex' : 'none';
@@ -916,6 +929,11 @@
           });
         }
 
+        const batchSFXEvents =
+          prefs.enableSFX !== false && window.StudioSFX
+            ? window.StudioSFX.detectSFXEvents(script, track.timeline, batchAIScenes || batchStoryboard3D)
+            : [];
+
         const batchBadge = prefs.partMode === 'manual' ? getActivePartBadge() : '';
         const batchSuffix = prefs.partMode === 'manual' ? getActivePartFileSuffix() : '';
 
@@ -925,6 +943,7 @@
           assets: loadedAssets,
           prefs,
           musicBuffer: videoMusicBuffer,
+          sfxEvents: batchSFXEvents,
           partBadgeText: batchBadge,
           storyboard3D: batchStoryboard3D,
           aiScenes: batchAIScenes,
@@ -1152,6 +1171,10 @@
       updatePreviewTimeUI(0, currentTrack.totalDuration);
       updateScriptStats();
       rebuildStoryboard3D(script, currentTrack.timeline);
+      currentSFXEvents =
+        prefs.enableSFX !== false && window.StudioSFX
+          ? window.StudioSFX.detectSFXEvents(script, currentTrack.timeline, currentAIScenes || currentStoryboard3D)
+          : [];
       drawStaticPreview();
 
       const fmt = StudioRenderer.pickBestMimeType();
@@ -1164,10 +1187,11 @@
         : prefs.enable3DMode
         ? (currentStoryboard3D ? `${currentStoryboard3D.length} cenas 3D` : 'Mundo 3D')
         : `${(loadedAssets ? loadedAssets.scenes.length : 0) || 'fundo padrão'} cena(s)`;
+      const sfxTag = currentSFXEvents.length > 0 ? ` • 🔊 ${currentSFXEvents.length} SFX` : '';
       const modeLabel =
         currentTrack.mode === 'audio-buffer'
-          ? `Áudio pronto (${formatTime(currentTrack.totalDuration)} exatos) • ${sceneCount}`
-          : `Voz pronta (~${formatTime(currentTrack.totalDuration)}) • ${sceneCount}`;
+          ? `Áudio pronto (${formatTime(currentTrack.totalDuration)} exatos) • ${sceneCount}${sfxTag}`
+          : `Voz pronta (~${formatTime(currentTrack.totalDuration)}) • ${sceneCount}${sfxTag}`;
 
       setProgress(100, `Vídeo montado${partTxt}! ${modeLabel}.`);
       showToast(`Vídeo${partTxt} montado! Confira no preview ou clique em Baixar.`);
@@ -1204,6 +1228,10 @@
     if (previewMusicCtrl) {
       previewMusicCtrl.stop();
       previewMusicCtrl = null;
+    }
+    if (previewSfxCtrl) {
+      previewSfxCtrl.stop();
+      previewSfxCtrl = null;
     }
     if (testMusicCtrl) {
       testMusicCtrl.stop();
@@ -1244,6 +1272,25 @@
             volume: bgmVol,
             offsetSec: fromSec,
             totalDuration: Math.max(1, currentTrack.totalDuration - fromSec)
+          });
+        }
+      } catch {}
+    }
+
+    // Inicia efeitos sonoros automáticos (SFX) sincronizados no preview!
+    const sfxVol = Math.max(0, Math.min(1.0, (Number(prefs.sfxVolume ?? 68)) / 100));
+    if (prefs.enableSFX !== false && window.StudioSFX && sfxVol > 0) {
+      try {
+        const audioCtx = StudioTTS.getAudioContext();
+        if (audioCtx.state === 'suspended') await audioCtx.resume();
+        const evs =
+          currentSFXEvents && currentSFXEvents.length > 0
+            ? currentSFXEvents
+            : window.StudioSFX.detectSFXEvents(currentTrack.script, currentTrack.timeline, currentAIScenes || currentStoryboard3D);
+        if (isPlaying && evs.length > 0) {
+          previewSfxCtrl = window.StudioSFX.startSFXLayer(audioCtx, audioCtx.destination, evs, {
+            offsetSec: fromSec,
+            volume: sfxVol
           });
         }
       } catch {}
@@ -1380,12 +1427,18 @@
         ? await StudioMusic.getMusicBuffer(prefs, customMusicRecord)
         : null;
 
+      const exportSFXEvents =
+        prefs.enableSFX !== false && window.StudioSFX
+          ? window.StudioSFX.detectSFXEvents(currentTrack.script, currentTrack.timeline, currentAIScenes || currentStoryboard3D)
+          : [];
+
       const result = await StudioRenderer.exportVideo({
         canvas,
         track: currentTrack,
         assets: loadedAssets,
         prefs,
         musicBuffer,
+        sfxEvents: exportSFXEvents,
         partBadgeText: badge,
         storyboard3D: currentStoryboard3D,
         aiScenes: currentAIScenes,
@@ -1487,12 +1540,18 @@
           });
         }
 
+        const partSFXEvents =
+          prefs.enableSFX !== false && window.StudioSFX
+            ? window.StudioSFX.detectSFXEvents(partScript, track.timeline, partAIScenes || partStoryboard3D)
+            : [];
+
         const result = await StudioRenderer.exportVideo({
           canvas,
           track,
           assets: loadedAssets,
           prefs,
           musicBuffer,
+          sfxEvents: partSFXEvents,
           partBadgeText: badge,
           storyboard3D: partStoryboard3D,
           aiScenes: partAIScenes,
@@ -1621,6 +1680,36 @@
       prefs.aiSceneStyle = aiStyleSelect.value;
       currentAIScenesKey = '';
       StudioDB.savePrefs(prefs);
+    });
+  }
+  if (aiPaceSelect) {
+    aiPaceSelect.addEventListener('change', () => {
+      prefs.aiScenePace = aiPaceSelect.value;
+      currentAIScenesKey = '';
+      StudioDB.savePrefs(prefs);
+    });
+  }
+  if (enableSfxToggle) {
+    enableSfxToggle.addEventListener('change', () => {
+      prefs.enableSFX = enableSfxToggle.checked;
+      StudioDB.savePrefs(prefs);
+      showToast(prefs.enableSFX ? '🔊 Efeitos sonoros (SFX) ativados para todos os vídeos!' : '🔇 Efeitos sonoros (SFX) desativados.');
+    });
+  }
+  if (sfxVolRange) {
+    sfxVolRange.addEventListener('input', () => {
+      prefs.sfxVolume = Number(sfxVolRange.value);
+      if (sfxVolVal) sfxVolVal.textContent = `${prefs.sfxVolume}%`;
+      StudioDB.savePrefs(prefs);
+    });
+  }
+  if (testSfxBtn) {
+    testSfxBtn.addEventListener('click', async () => {
+      if (!window.StudioSFX) return;
+      const audioCtx = StudioTTS.getAudioContext();
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      window.StudioSFX.playDemoSFX(audioCtx, Math.max(0.3, (Number(prefs.sfxVolume ?? 68)) / 100));
+      showToast('🔊 Tocando amostra de SFX (batidas, celular e impacto de susto)!');
     });
   }
   if (aiHfKeyInput) {

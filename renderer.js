@@ -638,6 +638,7 @@
     assets,
     prefs,
     musicBuffer = null,
+    sfxEvents = null,
     partBadgeText = '',
     storyboard3D = null,
     aiScenes = null,
@@ -659,6 +660,7 @@
     let displayStream = null;
     let audioSourceNode = null;
     let musicLayerCtrl = null;
+    let sfxLayerCtrl = null;
     let exportAudioDest = null;
     let webSpeechCtrl = null;
     let recorder = null;
@@ -726,6 +728,10 @@
       if (musicLayerCtrl) {
         musicLayerCtrl.stop();
         musicLayerCtrl = null;
+      }
+      if (sfxLayerCtrl) {
+        sfxLayerCtrl.stop();
+        sfxLayerCtrl = null;
       }
       if (assets) assets.pauseVideos();
       canvasStream.getTracks().forEach((t) => t.stop());
@@ -819,6 +825,18 @@
             volume: bgmVol,
             offsetSec: 0,
             totalDuration: track.totalDuration
+          });
+        }
+      }
+
+      // Dispara efeitos sonoros automáticos (SFX) sincronizados com as palavras do roteiro!
+      const sfxVol = Math.max(0, Math.min(1.0, (Number(prefs.sfxVolume ?? 68)) / 100));
+      if (prefs.enableSFX !== false && window.StudioSFX && Array.isArray(sfxEvents) && sfxEvents.length > 0 && sfxVol > 0) {
+        const sfxTarget = exportAudioDest || (track.mode === 'webspeech' && captureTabAudio ? audioCtx.destination : null);
+        if (sfxTarget) {
+          sfxLayerCtrl = window.StudioSFX.startSFXLayer(audioCtx, sfxTarget, sfxEvents, {
+            volume: sfxVol,
+            offsetSec: 0
           });
         }
       }
