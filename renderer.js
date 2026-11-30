@@ -592,15 +592,16 @@
       }
     }
 
-    // Overlay de escurecimento para contraste das legendas (bem sutil no Modo 3D para manter as cores vivas)
-    const rawOverlay = Math.max(0, Math.min(0.88, Number(prefs.overlayOpacity) || 0.45));
-    const overlayAlpha = rendered3D ? Math.min(0.16, rawOverlay * 0.4) : rawOverlay;
-    if (overlayAlpha > 0) {
-      const vg = ctx.createRadialGradient(WIDTH / 2, HEIGHT / 2, WIDTH * 0.25, WIDTH / 2, HEIGHT / 2, HEIGHT * 0.72);
-      vg.addColorStop(0, `rgba(5, 7, 14, ${(overlayAlpha * 0.75).toFixed(3)})`);
-      vg.addColorStop(1, `rgba(5, 7, 14, ${Math.min(0.92, overlayAlpha * 1.25).toFixed(3)})`);
-      ctx.fillStyle = vg;
-      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    // Overlay de escurecimento para contraste das legendas (no Modo 3D já aplicamos vinheta cinematográfica limpa)
+    if (!rendered3D) {
+      const overlayAlpha = Math.max(0, Math.min(0.88, Number(prefs.overlayOpacity) || 0.45));
+      if (overlayAlpha > 0) {
+        const vg = ctx.createRadialGradient(WIDTH / 2, HEIGHT / 2, WIDTH * 0.25, WIDTH / 2, HEIGHT / 2, HEIGHT * 0.72);
+        vg.addColorStop(0, `rgba(5, 7, 14, ${(overlayAlpha * 0.75).toFixed(3)})`);
+        vg.addColorStop(1, `rgba(5, 7, 14, ${Math.min(0.92, overlayAlpha * 1.25).toFixed(3)})`);
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      }
     }
 
     // Logo fixa (marca d'água)
@@ -696,7 +697,7 @@
     }
 
     const recOptions = {
-      videoBitsPerSecond: 6500000,
+      videoBitsPerSecond: 12000000,
       audioBitsPerSecond: 192000
     };
     if (format.mimeType) recOptions.mimeType = format.mimeType;
@@ -895,8 +896,10 @@
         rafId = requestAnimationFrame(rafLoop);
       };
       rafId = requestAnimationFrame(rafLoop);
-      // Safety timer para manter frames fluindo mesmo se a aba perder foco brevemente
-      backupTimer = setInterval(tick, 40);
+      // Safety timer SOMENTE se a aba ficar oculta (evita duplo-render/engasgos quando visível!)
+      backupTimer = setInterval(() => {
+        if (document.hidden) tick();
+      }, 33);
     });
   }
 

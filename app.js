@@ -23,6 +23,8 @@
 
   // Controles de reprodução do preview
   let previewRafId = null;
+  let live3DIdleRafId = null;
+  let live3DIdleStartPerf = performance.now();
   let previewAudioSource = null;
   let previewMusicCtrl = null;
   let testMusicCtrl = null;
@@ -685,6 +687,7 @@
     StudioDB.savePrefs(prefs);
 
     stopPreview();
+    stopLive3DIdleLoop();
     isExporting = true;
     exportAbortCtrl = new AbortController();
     buildVideoBtn.disabled = true;
@@ -863,6 +866,58 @@
     }
   }
 
+  function stopLive3DIdleLoop() {
+    if (live3DIdleRafId) {
+      cancelAnimationFrame(live3DIdleRafId);
+      live3DIdleRafId = null;
+    }
+  }
+
+  function syncLive3DIdleLoop() {
+    const shouldRun =
+      !!prefs.enable3DMode &&
+      !isPlaying &&
+      !isExporting &&
+      window.Studio3D &&
+      window.Studio3D.isAvailable();
+
+    if (!shouldRun) {
+      stopLive3DIdleLoop();
+      return;
+    }
+    if (live3DIdleRafId) return;
+
+    live3DIdleStartPerf = performance.now();
+    const baseTime = currentTrack ? previewTime : 0;
+
+    const step = (now) => {
+      if (!prefs.enable3DMode || isPlaying || isExporting) {
+        live3DIdleRafId = null;
+        return;
+      }
+      const tl = getPreviewTimeline();
+      const total = Math.max(4, tl.totalDuration || 12);
+      // Quando ainda não montou ou está parado no início, circula suavemente pelas cenas em tempo real!
+      const elapsed = (now - live3DIdleStartPerf) / 1000;
+      const liveT = currentTrack ? ((baseTime + elapsed) % total) : (elapsed % total);
+
+      StudioRenderer.renderFrame({
+        ctx,
+        timeSec: liveT,
+        totalDuration: total,
+        assets: loadedAssets,
+        timeline: tl,
+        forcedWordIndex: null,
+        prefs,
+        isExport: false,
+        partBadgeText: getActivePartBadge(),
+        storyboard3D: currentStoryboard3D
+      });
+      live3DIdleRafId = requestAnimationFrame(step);
+    };
+    live3DIdleRafId = requestAnimationFrame(step);
+  }
+
   function drawStaticPreview() {
     const tl = getPreviewTimeline();
     const t = currentTrack ? previewTime : Math.min(0.6, (tl.speechDuration || 2) * 0.15);
@@ -878,6 +933,7 @@
       partBadgeText: getActivePartBadge(),
       storyboard3D: currentStoryboard3D
     });
+    syncLive3DIdleLoop();
   }
 
   // ==================== BUILD VIDEO FLOW ====================
@@ -960,6 +1016,7 @@
     isPlaying = false;
     playPauseBtn.textContent = '▶ Reproduzir';
     if (previewRafId) { cancelAnimationFrame(previewRafId); previewRafId = null; }
+    stopLive3DIdleLoop();
     if (previewAudioSource) {
       try { previewAudioSource.onended = null; previewAudioSource.stop(); } catch {}
       previewAudioSource = null;
@@ -978,11 +1035,13 @@
       previewWebSpeechCtrl = null;
     }
     if (loadedAssets) loadedAssets.pauseVideos();
+    if (!isExporting) syncLive3DIdleLoop();
   }
 
   async function startPreview(fromSec = 0) {
     if (!currentTrack || isExporting) return;
     stopPreview();
+    stopLive3DIdleLoop();
 
     isPlaying = true;
     playPauseBtn.textContent = '⏸ Pausar';
@@ -1118,6 +1177,7 @@
   async function runExport(captureTabAudio = false) {
     if (!currentTrack || isExporting) return;
     stopPreview();
+    stopLive3DIdleLoop();
 
     isExporting = true;
     exportAbortCtrl = new AbortController();
@@ -1197,6 +1257,7 @@
     }
 
     stopPreview();
+    stopLive3DIdleLoop();
     isExporting = true;
     exportAbortCtrl = new AbortController();
     buildVideoBtn.disabled = true;
@@ -1848,6 +1909,7 @@
     if (isPlaying && currentTrack.mode === 'audio-buffer') {
       startPreview(previewTime);
     } else if (!isPlaying) {
+      stopLive3DIdleLoop();
       drawStaticPreview();
     }
   });
