@@ -6,7 +6,7 @@
   <title>TikTok Auto-Video Studio — Criador Automático 9:16</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Creepster&family=Inter:wght@400;500;600;700;800&family=Montserrat:ital,wght@0,700;0,800;0,900;1,900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -65,6 +65,7 @@
             <div class="field" style="margin-top:6px;">
               <label for="ai-style-select">Estilo Visual das Cenas</label>
               <select id="ai-style-select">
+                <option value="comic-horror">🩸 HQ Terror Vintage (Estilo @peliculasdeterrordiaria)</option>
                 <option value="pixar-dark">🎬 Animação 3D Pixar Sombria (Viral)</option>
                 <option value="horror-cinema">👻 Terror Cinemático Realista (Filme 8K)</option>
                 <option value="roblox-hd">🧱 Diorama 3D Estilizado HD (Blender Pro)</option>
@@ -519,6 +520,11 @@
             </label>
 
             <label class="toggle-line">
+              <span>Fonte em ITÁLICO BOLD (estilo canal de terror)</span>
+              <input type="checkbox" id="sub-italic-toggle" />
+            </label>
+
+            <label class="toggle-line">
               <span>Mostrar guia de área segura (só preview)</span>
               <input type="checkbox" id="safe-zones-toggle" />
             </label>
@@ -536,10 +542,25 @@
               <div class="card-title" style="font-size:0.92rem;">✍️ Roteiro do Vídeo</div>
               <p class="card-sub">Cole seu texto completo abaixo. O vídeo durará exatamente até a última palavra terminar.</p>
             </div>
-            <div style="display:flex; gap:6px;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn btn-sm" id="preset-horror-hq-btn" type="button" style="border-color:rgba(239,68,68,0.7); color:#fca5a5; background:rgba(220,38,38,0.16); font-weight:700;" title="Ativa 1-clique: Cenas HQ Terror Vintage + Título Sangrento Digitando + Legenda Itálica Amarela + Voz Grave + Trilha Dark">🩸 Modo Terror HQ</button>
               <button class="btn btn-sm" id="sample-script-btn">📋 Exemplo</button>
               <button class="btn btn-sm" id="clear-script-btn">Limpar</button>
             </div>
+          </div>
+
+          <div class="horror-title-bar" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:8px 10px; border-radius:10px; background:rgba(185,28,28,0.12); border:1px solid rgba(239,68,68,0.35);">
+            <span style="font-size:0.8rem; font-weight:700; color:#fca5a5; white-space:nowrap;">🩸 Título na Tela:</span>
+            <input type="text" id="horror-title-input" placeholder="Ex: O VELHO QUE ENGANOU O DIABO (opcional — fonte sangue digitando)" style="flex:1; min-width:190px; background:rgba(0,0,0,0.35); border:1px solid rgba(255,255,255,0.14); color:#fff; border-radius:8px; padding:6px 10px; font-size:0.82rem;" />
+            <select id="horror-title-duration-select" title="Tempo que o título sangrento fica visível na tela" style="background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.14); color:#e2e8f0; border-radius:8px; padding:6px 8px; font-size:0.78rem;">
+              <option value="8">8s iniciais</option>
+              <option value="14">14s iniciais</option>
+              <option value="all">Vídeo inteiro</option>
+            </select>
+            <label style="display:flex; align-items:center; gap:5px; font-size:0.78rem; color:#fecaca; cursor:pointer; white-space:nowrap;">
+              <input type="checkbox" id="horror-title-typewriter-toggle" checked />
+              <span>Digitando |</span>
+            </label>
           </div>
 
           <textarea

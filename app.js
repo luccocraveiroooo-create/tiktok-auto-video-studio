@@ -135,7 +135,13 @@
   const subOutlineRange = $('sub-outline-range');
   const subOutlineVal = $('sub-outline-val');
   const subUppercaseToggle = $('sub-uppercase-toggle');
+  const subItalicToggle = $('sub-italic-toggle');
   const safeZonesToggle = $('safe-zones-toggle');
+
+  const presetHorrorHqBtn = $('preset-horror-hq-btn');
+  const horrorTitleInput = $('horror-title-input');
+  const horrorTitleDurationSelect = $('horror-title-duration-select');
+  const horrorTitleTypewriterToggle = $('horror-title-typewriter-toggle');
 
   const scriptInput = $('script-input');
   const sampleScriptBtn = $('sample-script-btn');
@@ -519,7 +525,12 @@
     subOutlineRange.value = prefs.subtitleOutline;
     subOutlineVal.textContent = `${prefs.subtitleOutline}px`;
     subUppercaseToggle.checked = prefs.subtitleUppercase !== false;
+    if (subItalicToggle) subItalicToggle.checked = !!prefs.subtitleItalic;
     safeZonesToggle.checked = !!prefs.showSafeZones;
+
+    if (horrorTitleInput) horrorTitleInput.value = prefs.horrorTitle || '';
+    if (horrorTitleDurationSelect) horrorTitleDurationSelect.value = String(prefs.horrorTitleDuration || '8');
+    if (horrorTitleTypewriterToggle) horrorTitleTypewriterToggle.checked = prefs.horrorTitleTypewriter !== false;
 
     showPartBadgeToggle.checked = prefs.showPartBadge !== false;
     autoCliffhangerToggle.checked = !!prefs.autoCliffhanger;
@@ -2036,6 +2047,98 @@
     StudioDB.savePrefs(prefs);
     if (!isPlaying) drawStaticPreview();
   });
+
+  if (subItalicToggle) {
+    subItalicToggle.addEventListener('change', () => {
+      prefs.subtitleItalic = subItalicToggle.checked;
+      StudioDB.savePrefs(prefs);
+      if (!isPlaying) drawStaticPreview();
+    });
+  }
+
+  if (horrorTitleInput) {
+    horrorTitleInput.addEventListener('input', () => {
+      prefs.horrorTitle = horrorTitleInput.value;
+      StudioDB.savePrefs(prefs);
+      if (document.fonts && document.fonts.load) {
+        document.fonts.load("400 100px 'Creepster'").then(() => {
+          if (!isPlaying) drawStaticPreview();
+        }).catch(() => {});
+      }
+      if (!isPlaying) drawStaticPreview();
+    });
+  }
+
+  if (horrorTitleDurationSelect) {
+    horrorTitleDurationSelect.addEventListener('change', () => {
+      prefs.horrorTitleDuration = horrorTitleDurationSelect.value;
+      StudioDB.savePrefs(prefs);
+      if (!isPlaying) drawStaticPreview();
+    });
+  }
+
+  if (horrorTitleTypewriterToggle) {
+    horrorTitleTypewriterToggle.addEventListener('change', () => {
+      prefs.horrorTitleTypewriter = horrorTitleTypewriterToggle.checked;
+      StudioDB.savePrefs(prefs);
+      if (!isPlaying) drawStaticPreview();
+    });
+  }
+
+  if (presetHorrorHqBtn) {
+    presetHorrorHqBtn.addEventListener('click', async () => {
+      prefs.enableAIScenes = true;
+      prefs.enable3DMode = false;
+      prefs.aiSceneStyle = 'comic-horror';
+      prefs.aiScenePace = 'fast';
+      prefs.ttsProvider = 'neural-free';
+      prefs.neuralVoice = 'pt-BR-AntonioNeural';
+      prefs.neuralPitch = -4;
+      prefs.speechSpeed = 1.12;
+      prefs.musicTrack = 'suspense-dark';
+      prefs.musicVolume = 18;
+      prefs.enableSFX = true;
+      prefs.sfxVolume = 72;
+      prefs.wordsPerChunk = 3;
+      prefs.subtitleSize = 78;
+      prefs.subtitleHighlight = '#ffe500';
+      prefs.subtitlePositionY = 71;
+      prefs.subtitleUppercase = true;
+      prefs.subtitleItalic = true;
+      prefs.subtitleOutline = 16;
+      prefs.horrorTitleDuration = '14';
+      prefs.horrorTitleTypewriter = true;
+
+      if (!prefs.horrorTitle || !prefs.horrorTitle.trim()) {
+        const currentTxt = (scriptInput.value || '').trim();
+        if (!currentTxt) {
+          prefs.horrorTitle = 'O VELHO QUE ENGANOU O DIABO';
+          scriptInput.value = 'Em 1973, num boteco isolado de estrada, um homem de terno preto entrou sem fazer barulho. Os olhos dele brilhavam em vermelho vivo no escuro. O velho atrás do balcão reconheceu na hora quem era... e serviu a cachaça mais forte da casa. O diabo abriu um sorriso e propôs um pacto pela alma dele antes da meia-noite. Mas o velho não tremeu. Ele disse: só assino se você beber esse copo sem piscar. O diabo virou tudo de uma vez... e quando o relógio bateu meia-noite, o fogo apagou. Dentro do copo havia água benta benzida por sete padres. O diabo soltou um grito que rachou as paredes do bar e sumiu em fumaça negra. Dizem que até hoje o velho dorme tranquilo... mas nunca mais abriu a venda depois das seis.';
+          prefs.lastScript = scriptInput.value;
+          updateScriptStats();
+        } else {
+          // Gera um título curto a partir das primeiras 5 palavras do roteiro atual
+          const firstWords = currentTxt.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).slice(0, 5).join(' ');
+          prefs.horrorTitle = firstWords.toUpperCase();
+        }
+      }
+
+      currentAIScenesKey = '';
+      StudioDB.savePrefs(prefs);
+      applyPrefsToUI();
+      if (document.fonts && document.fonts.load) {
+        try {
+          await Promise.all([
+            document.fonts.load("400 100px 'Creepster'"),
+            document.fonts.load("italic 900 80px 'Montserrat'")
+          ]);
+        } catch {}
+      }
+      await reloadVisualAssets();
+      drawStaticPreview();
+      showToast('🩸 Modo Terror HQ ativado! (Cenas HQ Vintage + Título Sangue + Legenda Itálica + Voz Grave)');
+    });
+  }
 
   safeZonesToggle.addEventListener('change', () => {
     prefs.showSafeZones = safeZonesToggle.checked;

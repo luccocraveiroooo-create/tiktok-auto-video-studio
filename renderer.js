@@ -397,11 +397,12 @@
     const outline = Math.max(4, Math.min(26, Number(prefs.subtitleOutline) || 14));
     const highlightColor = prefs.subtitleHighlight || '#facc15';
     const uppercase = prefs.subtitleUppercase !== false;
+    const isItalic = !!prefs.subtitleItalic;
     const centerY = HEIGHT * ((Number(prefs.subtitlePositionY) || 52) / 100);
     const maxLineWidth = WIDTH - 150; // 930px área segura
 
     ctx.save();
-    ctx.font = `900 ${fontSize}px 'Montserrat', 'Poppins', 'Arial Black', Impact, sans-serif`;
+    ctx.font = `${isItalic ? 'italic ' : ''}900 ${fontSize}px 'Montserrat', 'Poppins', 'Arial Black', Impact, sans-serif`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
     ctx.lineJoin = 'round';
@@ -557,6 +558,139 @@
   }
 
   /**
+   * Renderiza o Título Sangrento estilo HQ Terror (ex: @peliculasdeterrordiaria)
+   * Fonte vermelha de terror (Creepster) com contorno preto grosso e efeito máquina de escrever com cursor branco "|".
+   */
+  function drawHorrorTitle(ctx, timeSec, prefs) {
+    const rawTitle = String((prefs && prefs.horrorTitle) || '').trim();
+    if (!rawTitle) return;
+
+    const durSetting = String((prefs && prefs.horrorTitleDuration) || '8');
+    const maxDur = durSetting === 'all' ? Infinity : Math.max(3, Number(durSetting) || 8);
+    if (timeSec > maxDur + 0.6) return;
+
+    let globalAlpha = 1;
+    if (maxDur !== Infinity && timeSec > maxDur) {
+      globalAlpha = Math.max(0, 1 - (timeSec - maxDur) / 0.6);
+    }
+    if (globalAlpha <= 0.01) return;
+
+    const fullText = rawTitle.toUpperCase();
+    const useTypewriter = prefs.horrorTitleTypewriter !== false;
+    const typeDuration = Math.min(3.0, Math.max(1.2, fullText.length * 0.085));
+    let visibleCount = fullText.length;
+    let showCursor = false;
+
+    if (useTypewriter) {
+      if (timeSec < typeDuration) {
+        visibleCount = Math.max(1, Math.ceil((timeSec / typeDuration) * fullText.length));
+        showCursor = true;
+      } else if (timeSec < typeDuration + 1.8) {
+        visibleCount = fullText.length;
+        showCursor = Math.floor(timeSec * 3.5) % 2 === 0;
+      }
+    }
+
+    const displayFull = fullText;
+    const fontSize = fullText.length > 26 ? 98 : 114;
+    const maxLineW = WIDTH - 140;
+
+    ctx.save();
+    ctx.globalAlpha = globalAlpha;
+    ctx.font = `400 ${fontSize}px 'Creepster', 'Impact', 'Arial Black', sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+
+    // Quebra o texto completo em linhas fixas (evita saltos durante o efeito typewriter)
+    const words = displayFull.split(/\s+/).filter(Boolean);
+    const wrappedLines = [];
+    let cur = '';
+    for (const w of words) {
+      const cand = cur ? `${cur} ${w}` : w;
+      if (cur && ctx.measureText(cand).width > maxLineW) {
+        wrappedLines.push(cur);
+        cur = w;
+      } else {
+        cur = cand;
+      }
+    }
+    if (cur) wrappedLines.push(cur);
+
+    // Recorta proporcionalmente os caracteres visíveis preservando a linha exata
+    const visibleLines = [];
+    let remaining = visibleCount;
+    let cursorLineIdx = -1;
+    for (let i = 0; i < wrappedLines.length; i++) {
+      const ln = wrappedLines[i];
+      if (remaining <= 0) break;
+      if (remaining >= ln.length) {
+        visibleLines.push(ln);
+        remaining -= ln.length + 1; // +1 espaço entre linhas
+        cursorLineIdx = i;
+      } else {
+        visibleLines.push(ln.slice(0, remaining));
+        remaining = 0;
+        cursorLineIdx = i;
+      }
+    }
+    if (visibleLines.length === 0) {
+      ctx.restore();
+      return;
+    }
+
+    const lineHeight = fontSize * 1.12;
+    const totalH = wrappedLines.length * lineHeight;
+    // Posiciona logo acima das legendas dinâmicas (igual ao estilo do print!)
+    const subY = HEIGHT * ((Number(prefs.subtitlePositionY) || 68) / 100);
+    const centerY = Math.max(HEIGHT * 0.34, Math.min(HEIGHT * 0.56, subY - totalH / 2 - 125));
+    const startY = centerY - totalH / 2 + lineHeight / 2;
+
+    visibleLines.forEach((lineText, idx) => {
+      const y = startY + idx * lineHeight;
+
+      // Sombra pesada atrás do título sangrento
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.96)';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 8;
+      ctx.lineWidth = 18;
+      ctx.strokeStyle = '#070204';
+      ctx.strokeText(lineText, WIDTH / 2, y);
+      ctx.restore();
+
+      // Gradiente vermelho sangue vivo
+      const grad = ctx.createLinearGradient(0, y - fontSize * 0.45, 0, y + fontSize * 0.45);
+      grad.addColorStop(0, '#ff2424');
+      grad.addColorStop(0.55, '#dc0a14');
+      grad.addColorStop(1, '#8f0006');
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(220, 10, 20, 0.45)';
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = grad;
+      ctx.fillText(lineText, WIDTH / 2, y);
+      ctx.restore();
+
+      // Cursor branco vertical "|" piscando ao lado da última letra digitada
+      if (showCursor && idx === cursorLineIdx) {
+        const lineW = ctx.measureText(lineText).width;
+        const cx = WIDTH / 2 + lineW / 2 + 12;
+        const ch = fontSize * 0.92;
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(cx, y - ch / 2, 10, ch);
+        ctx.restore();
+      }
+    });
+
+    ctx.restore();
+  }
+
+  /**
    * Renderiza 1 frame completo em 1080x1920.
    */
   function renderFrame({ ctx, timeSec, totalDuration, assets, timeline, forcedWordIndex, prefs, isExport, partBadgeText, storyboard3D = null, aiScenes = null }) {
@@ -619,6 +753,9 @@
     if (partBadgeText) {
       drawPartBadge(ctx, partBadgeText, prefs, !!(assets && assets.logo));
     }
+
+    // Título Sangrento estilo Terror HQ (com efeito máquina de escrever)
+    drawHorrorTitle(ctx, timeSec, prefs);
 
     // Legendas dinâmicas sincronizadas
     drawDynamicSubtitles(ctx, timeline, timeSec, forcedWordIndex, prefs);

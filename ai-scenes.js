@@ -7,6 +7,11 @@
 (function () {
   const STYLES = [
     {
+      id: 'comic-horror',
+      name: '🩸 HQ Terror Vintage (Estilo @peliculasdeterrordiaria)',
+      suffix: 'vintage 1970s dark horror comic book illustration, heavy black ink linework and gritty crosshatching shadows, dramatic graphic novel style like EC Comics and Tales from the Crypt, weathered rustic sepia ochre and deep crimson color palette, ominous glowing red highlights, moody hand-drawn pulp horror art, vertical 9:16 portrait framing, strictly no text, no speech bubbles, no letters, no watermark'
+    },
+    {
       id: 'pixar-dark',
       name: '🎬 Animação 3D Pixar Sombria (Viral)',
       suffix: '3D Pixar Disney stylized cinematic animation movie still, expressive 3D character, dramatic volumetric lighting, rich textures, Unreal Engine 5 Octane render, ultra crisp 8k, vertical 9:16 framing, no text, no subtitles, no watermark'
@@ -66,7 +71,25 @@
     let vfx = 'dust';
     let motion = sceneIdx % 2 === 0 ? 'zoom-in' : 'pan-right';
 
-    if (/durante o dia|manhã|manha|sol|colorid|viaduto|vizinhos simpátic/.test(s)) {
+    if (/diabo|demônio|demonio|capeta|satã|sata|coisa ruim|pacto|alma|inferno/.test(s)) {
+      sceneDesc = sceneIdx % 2 === 0
+        ? `Sinister dark devil figure in a sharp black vintage suit and tie with pointed ears, ash-gray chiseled face and glowing crimson red eyes smiling cunningly across an old wooden tavern counter filled with dusty bottles and old rustic wood planks, eerie candlelit horror atmosphere`
+        : `Haunting low-angle portrait of a shadowy horned demon entity in a dark vintage overcoat standing at a misty rural crossroads at midnight, glowing blood-red eyes piercing through thick dark fog, dramatic flickering ember light`;
+      vfx = 'horror-red';
+      motion = 'dramatic-push';
+    } else if (/velho|senhor|idoso|avô|avo|fazendeiro|roça|roca|sítio|sitio|bar|venda|boteco|cachaça|cachaca|balcão|balcao/.test(s)) {
+      sceneDesc = `${angle} of a weathered cunning old rural Brazilian man with deep wrinkles, worn hat and intense narrowed eyes sitting at a dimly lit 1970s rustic wooden country tavern table with glass bottles, flickering kerosene lamp and aged wall calendar behind, eerie suspenseful shadows`;
+      vfx = 'dust';
+      motion = 'zoom-in';
+    } else if (/encruzilhada|cemitério|cemiterio|túmulo|tumulo|cova|caixão|caixao|enterro|igreja|padre|cruz|vela|ritual|magia|feitiç|feitic|bruxa|maldição|maldicao/.test(s)) {
+      sceneDesc = `${angle} of an eerie fog-drenched midnight graveyard crossroads with ancient stone tombs, melted dripping red candles arranged in a dark ritual circle, twisted leafless trees silhouetted against a blood moon, haunting supernatural mist`;
+      vfx = 'horror-red';
+      motion = 'dramatic-push';
+    } else if (/sangue|faca|lâmina|lamina|grito|gritou|cadáver|cadaver|ossos|esqueleto/.test(s)) {
+      sceneDesc = `Chilling dramatic close-up inside a dark shadow-drenched rustic room, eerie red rim light illuminating a trembling hand gripping an old rusty lantern while a towering shadowy silhouette looms across the cracked wooden wall behind`;
+      vfx = 'horror-red';
+      motion = 'dramatic-push';
+    } else if (/durante o dia|manhã|manha|sol|colorid|viaduto|vizinhos simpátic/.test(s)) {
       sceneDesc = `Wide cinematic establishing shot of ${protagonist} walking along a charming sunny Brazilian suburban street with colorful painted houses, lush green trees, cars passing under a concrete overpass bridge, bright blue sky with soft clouds`;
       vfx = 'none';
       motion = 'zoom-in';

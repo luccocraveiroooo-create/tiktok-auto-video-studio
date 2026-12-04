@@ -340,8 +340,14 @@
     subtitleHighlight: '#facc15',
     subtitlePositionY: 52, // % altura
     subtitleUppercase: true,
+    subtitleItalic: false,
     subtitleOutline: 14,
     showSafeZones: false,
+
+    // Título Sangrento na Tela (Estilo Terror HQ / @peliculasdeterrordiaria)
+    horrorTitle: '',
+    horrorTitleDuration: '8',      // '8' | '14' | 'all'
+    horrorTitleTypewriter: true,
 
     // Música de Fundo (Trilha Suave) + Efeitos Sonoros Automáticos (SFX)
     musicTrack: 'aesthetic-snowfall', // none | aesthetic-snowfall | piano-emocional | lofi-suave | suspense-dark | motivacional | custom
